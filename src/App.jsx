@@ -7,19 +7,23 @@ import Contenu from './pages/Contenu.jsx';
 import Radar from './pages/Radar.jsx';
 import Edit from './pages/Edit.jsx';
 import Acces from './pages/Acces.jsx';
+import Journee from './pages/Journee.jsx';
+import { Taches, Saisie, Recrutement, Coaching, Equipe, Finance, Protection, Trafic, Calendrier, Admin } from './pages/Modules.jsx';
 import { Icon } from './ui.jsx';
 
 const OLD_COCKPIT = 'https://claude.ai/artifact/4CxUcV5xE3XsXuc2yfRxqy';
 
 const NAV = [
-  { group: null, items: [['dashboard', 'Dashboard', 'grid'], ['creatrices', 'Créatrices', 'users']] },
-  { group: 'Contenu', items: [['contenu', 'Contenu demandé', 'inbox'], ['edit', 'Edit', 'film']] },
-  { group: 'Marketing', items: [['radar', 'Radar', 'radar']] },
-  { group: 'Réglages', items: [['acces', 'Accès équipe', 'key']] }
+  { group: null, items: [['journee', 'Ma journée', 'check'], ['dashboard', 'Dashboard', 'grid'], ['taches', 'Tâches', 'inbox']] },
+  { group: 'Créatrices', items: [['creatrices', 'Créatrices', 'users'], ['saisie', 'Chiffres', 'trend'], ['protection', 'Protection', 'key']] },
+  { group: 'Contenu', items: [['contenu', 'Contenu demandé', 'inbox'], ['calendrier', 'Calendrier et briefs', 'film'], ['edit', 'Edit', 'film']] },
+  { group: 'Marketing', items: [['radar', 'Radar', 'radar'], ['trafic', 'Trafic', 'send']] },
+  { group: 'Business', items: [['recrutement', 'Recrutement', 'users'], ['coaching', 'Coaching', 'chat'], ['equipe', 'Équipe', 'users'], ['finance', 'Finance', 'trend']] },
+  { group: 'Réglages', items: [['admin', 'Administratif', 'copy'], ['acces', 'Accès équipe', 'key']] }
 ];
 
 function useHash() {
-  const read = () => (location.hash.slice(1) || 'dashboard').split('/');
+  const read = () => (location.hash.slice(1) || 'journee').split('/');
   const [h, setH] = useState(read);
   useEffect(() => { const f = () => setH(read()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   return h;
@@ -83,7 +87,7 @@ function Shell({ session }) {
           ))}
           <div className="navgroup">
             <div className="navlabel">Le reste</div>
-            <a href={OLD_COCKPIT} target="_blank" rel="noopener"><Icon name="external" /><span>Ancien cockpit</span></a>
+            <a href={OLD_COCKPIT} target="_blank" rel="noopener"><Icon name="external" /><span>Agents IA (ancien cockpit)</span></a>
           </div>
         </nav>
         <div className="me">
@@ -103,7 +107,18 @@ function Shell({ session }) {
             <div className="card empty-state"><h2>Ton compte n'a pas encore accès</h2><p>Demande au propriétaire de l'agence d'ajouter <b>{session.user.email}</b> dans « Accès équipe ».</p></div>
           ) : (
             <>
+              {page === 'journee' && <Journee {...ctx} />}
               {page === 'dashboard' && <Dashboard {...ctx} />}
+              {page === 'taches' && <Taches {...ctx} sub={sub} />}
+              {page === 'saisie' && <Saisie {...ctx} />}
+              {page === 'protection' && <Protection {...ctx} sub={sub} />}
+              {page === 'calendrier' && <Calendrier {...ctx} sub={sub} />}
+              {page === 'trafic' && <Trafic {...ctx} sub={sub} />}
+              {page === 'recrutement' && <Recrutement {...ctx} sub={sub} />}
+              {page === 'coaching' && <Coaching {...ctx} sub={sub} />}
+              {page === 'equipe' && <Equipe {...ctx} sub={sub} />}
+              {page === 'finance' && <Finance {...ctx} sub={sub} />}
+              {page === 'admin' && <Admin {...ctx} sub={sub} />}
               {page === 'creatrices' && <Creatrices {...ctx} sub={sub} />}
               {page === 'contenu' && <Contenu {...ctx} sub={sub} />}
               {page === 'radar' && <Radar {...ctx} sub={sub} />}

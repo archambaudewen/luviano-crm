@@ -1,4 +1,6 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import Collection from '../Collection.jsx';
+import { TALENT } from './Modules.jsx';
 import { sb, rows, fmtMoney, safeUrl, today } from '../lib/sb.js';
 import { Icon, Pill, Empty, useToast } from '../ui.jsx';
 
@@ -53,6 +55,7 @@ function Fiche({ m, data, gross, reload, say, toast }) {
   const va = data.va.filter(a => a.model_id === m.id);
   const accs = data.accs.filter(a => a.model_id === m.id);
   const p = m.persona || {};
+  const talentCfg = useMemo(() => ({ ...TALENT, where: q => q.eq('model_id', m.id), defaults: () => ({ ...TALENT.defaults(), model_id: m.id }) }), [m.id]);
   async function addVa() {
     const handle = h.trim().replace(/^@/, ''); if (!handle) return;
     const { error } = await sb.from('va_accounts').insert({ model_id: m.id, platform: pf, handle, managed_by: mgr || null });
@@ -84,6 +87,9 @@ function Fiche({ m, data, gross, reload, say, toast }) {
           {p.customs_oui && <><h3 className="h3">Customs acceptés</h3><p className="small">{[].concat(p.customs_oui).join(', ')}</p></>}
         </section>
       </div>
+      <section className="card"><div className="cardhead"><h2>Historique des points</h2><span className="muted">Chaque point, demande ou problème avec {m.stage_name}, et la prochaine action.</span></div>
+        <Collection cfg={talentCfg} models={[m]} />
+      </section>
       {toast}
     </div>
   );
