@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Collection, { SubPage } from '../Collection.jsx';
+import Donnees from './Donnees.jsx';
 import { sb, rows, fmtMoney, today, safeUrl } from '../lib/sb.js';
 import { Icon, Pill, Empty, useToast } from '../ui.jsx';
 
@@ -390,8 +391,8 @@ const EXPE = {
 };
 const KNOW = { table: 'knowledge', select: 'id,category,title,content,model_id,created_at', order: [['created_at', 'desc']], addLabel: 'Nouvelle règle', defaults: () => ({ category: 'rule' }), cols: [{ k: 'title', l: 'Titre', list: true, w: '2fr' }, { k: 'category', l: 'Type', type: 'select', opts: [S('rule', 'Règle'), S('process', 'Processus'), S('decision', 'Décision'), S('lesson', 'Leçon'), S('persona', 'Persona'), S('faq', 'FAQ')], list: true, required: true }, { k: 'model_id', l: 'Créatrice', type: 'model', list: true }, { k: 'created_at', l: 'Le', type: 'datetime', list: true, readonly: true }, { k: 'content', l: 'Contenu', type: 'textarea', rows: 10 }] };
 const SCRIPTS = { table: 'scripts', order: [['model_id', 'asc'], ['category', 'asc']], addLabel: 'Nouveau script', defaults: () => ({ status: 'test', category: 'opener' }), cols: [{ k: 'title', l: 'Script', list: true, w: '1.8fr' }, { k: 'model_id', l: 'Créatrice', type: 'model', list: true }, { k: 'category', l: 'Moment', type: 'select', opts: [S('opener', 'Bienvenue'), S('ppv', 'PPV'), S('relance', 'Relance'), S('reactivation', 'Réactivation'), S('mass', 'Message de masse'), S('objection', 'Objection'), S('other', 'Autre')], list: true, required: true }, { k: 'language', l: 'Langue', list: true }, { k: 'status', l: 'Statut', type: 'select', opts: [S('test', 'Test', 'amber'), S('active', 'Actif', 'green'), S('retired', 'Retiré')], list: true, required: true }, { k: 'conversions', l: 'Ventes', type: 'num', list: true }, { k: 'body', l: 'Message', type: 'textarea' }, { k: 'sends', l: 'Envois', type: 'num' }, { k: 'revenue', l: 'Chiffre', type: 'money' }] };
-export function Admin({ models, sub }) {
-  const tabs = [['juridique', 'Juridique'], ['fiscal', 'Fiscalité'], ['rapports', 'Rapports'], ['tests', 'Tests'], ['scripts', 'Scripts de chatting'], ['regles', 'Règles et savoir']]; const t = pick(tabs, sub);
+export function Admin({ models, sub, allModels }) {
+  const tabs = [['juridique', 'Juridique'], ['fiscal', 'Fiscalité'], ['rapports', 'Rapports'], ['tests', 'Tests'], ['scripts', 'Scripts de chatting'], ['regles', 'Règles et savoir'], ['donnees', 'Toutes les données']]; const t = pick(tabs, sub);
   return <SubPage title="Administratif et savoir" intro="Contrats, échéances fiscales, rapports des agents, tests en cours, scripts de chatting et règles de l'agence." tabs={tabs} value={t} onTab={k => go('admin', k)}>
     {t === 'juridique' && <Collection cfg={LEGAL} models={models} />}
     {t === 'fiscal' && <><div className="alert info">Informations seulement, pas un conseil fiscal : vérifie chaque échéance avec ton comptable.</div><Collection cfg={TAX} models={models} extraActions={(r, patch) => r.status === 'todo' && <button className="btn sm ok" onClick={() => patch(r, { status: 'done', done_at: today() }, 'Fait.')}>Fait</button>} /></>}
@@ -399,6 +400,7 @@ export function Admin({ models, sub }) {
     {t === 'tests' && <Collection cfg={EXPE} models={models} />}
     {t === 'scripts' && <Collection cfg={SCRIPTS} models={models} />}
     {t === 'regles' && <Collection cfg={KNOW} models={models} />}
+    {t === 'donnees' && <Donnees allModels={allModels || models} />}
   </SubPage>;
 }
 

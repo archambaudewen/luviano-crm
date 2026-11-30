@@ -12,6 +12,7 @@ import { Taches, Saisie, Recrutement, Coaching, Equipe, Finance, Protection, Tra
 import { Live, Roadmap, Fiches, Requetes, Customs, Library, Daily, Batches } from './pages/Evo.jsx';
 import TrendFinder from './pages/TrendFinder.jsx';
 import Agents from './pages/Agents.jsx';
+import { ActionsButton } from './lib/actions.jsx';
 import { AgentsProvider, AgentChip, useAgents, Avatar, SECTION_AGENT } from './lib/agents.jsx';
 import { Icon } from './ui.jsx';
 
@@ -133,6 +134,7 @@ function Shell({ session }) {
         <header className="topbar">
           <button className="iconbtn menu" onClick={() => setOpen(o => !o)} aria-label="Menu"><Icon name="menu" /></button>
           <div className="crumbs">{(NAV.flatMap(g => g.items).find(i => i[0] === page) || [, 'Luviano'])[1]}{focus && <span className="focustag">{models.find(m => m.id === focus)?.stage_name}<button onClick={() => setFocus(null)} aria-label="Voir toutes les créatrices"><Icon name="x" size={12} /></button></span>}</div>
+          {allowed && <ActionsButton page={page} models={ctx.models} focus={focus} session={session} />}
           {allowed && <AgentChip page={page} />}
         </header>
         <main className="content">
