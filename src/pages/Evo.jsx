@@ -296,7 +296,7 @@ export function Fiches({ models }) {
   }
   if (!models.length) return <SubPage title="Fiches chatting"><Empty title="Aucune créatrice" /></SubPage>;
   return (
-    <SubPage title="Fiches chatting" intro="Tout ce qu'un chatteur doit savoir pour parler comme elle et vendre au bon prix." actions={f && <div className="toolbar"><button className="btn" onClick={copy}><Icon name="copy" />Copier pour les chatteurs</button><button className="btn primary" disabled={!dirty} onClick={save}>Enregistrer</button></div>}>
+    <SubPage title="Fiches chatting" intro="Tout ce qu'un chatteur doit savoir pour parler comme elle et vendre au bon prix." actions={f && <div className="toolbar">{f.updated_at && <button className="btn ghost danger" onClick={async () => { if (!confirm('Supprimer la fiche chatting de ' + m.stage_name + ' ?')) return; const { error } = await sb.from('chat_sheets').delete().eq('model_id', mid); if (error) say('Erreur : ' + error.message); else { say('Fiche supprimée.'); setMid(null); setTimeout(() => setMid(mid), 0); } }}><Icon name="trash" />Supprimer</button>}<button className="btn" onClick={copy}><Icon name="copy" />Copier pour les chatteurs</button><button className="btn primary" disabled={!dirty} onClick={save}>Enregistrer</button></div>}>
       <ModelChips models={models} value={mid} onChange={v => { if (dirty && !confirm('Des changements ne sont pas enregistrés. Changer quand même ?')) return; setMid(v); }} all={false} />
       <div className="alert info">Ne jamais écrire ici de vraie information personnelle : vraie adresse, vrai âge, famille, enfants, vrai nom. Les chatteurs n'en ont pas besoin.</div>
       {!f ? <div className="skeleton">Chargement…</div> : (
@@ -468,6 +468,7 @@ export function Library({ models, sub, embedded }) {
           <div className="mmedia">{urls[open.path] ? (open.kind === 'photo' ? <img src={urls[open.path]} alt="" /> : <video src={urls[open.path]} controls playsInline />) : <div className="thumbph"><Icon name="play" /></div>}</div>
           <div className="stack">
             <div><Pill c="dark">{nameOf(models, open.model_id) || '—'}</Pill> <Pill c={open.status === 'ready' ? 'green' : open.status === 'used' ? 'blue' : open.status === 'rejected' ? 'red' : 'amber'}>{(MST.find(s => s[0] === open.status) || [])[1]}</Pill> <small className="muted">{open.size ? (open.size / 1e6).toFixed(1).replace('.', ',') + ' Mo · ' : ''}ajouté {ago(open.created_at)}</small></div>
+            <label htmlFor="mm">Créatrice</label><ModelSelect id="mm" models={models} value={open.model_id} onChange={v => patch(open, { model_id: v }, 'Créatrice changée.')} all={null} />
             <label htmlFor="mt">Étiquettes</label><input id="mt" defaultValue={(open.tags || []).join(', ')} placeholder="ex. douche, lingerie, face caméra" onBlur={e => patch(open, { tags: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} />
             <label htmlFor="mn">Note</label><textarea id="mn" rows="2" defaultValue={open.note || ''} onBlur={e => patch(open, { note: e.target.value || null })} />
             {open.status === 'used' && <p className="small">Utilisé sur : <b>{open.used_on || '—'}</b></p>}
@@ -561,7 +562,7 @@ export function Daily({ models }) {
         <select id="dm" value={cell.media_id || ''} onChange={e => setCell({ ...cell, media_id: e.target.value })}><option value="">—</option>{ready.filter(r => r.model_id === cell.acc.model_id).map(r => <option key={r.id} value={r.id}>{r.file_name}</option>)}</select>
         <div className="form2"><div><label htmlFor="du">Lien du post</label><input id="du" value={cell.post_url || ''} onChange={e => setCell({ ...cell, post_url: e.target.value })} placeholder="https://www.instagram.com/reel/…" /></div><div><label htmlFor="db">Posté par</label><input id="db" value={cell.posted_by || ''} onChange={e => setCell({ ...cell, posted_by: e.target.value })} placeholder="ex. VA 2" /></div></div>
         <label htmlFor="dn">Note</label><input id="dn" value={cell.note || ''} onChange={e => setCell({ ...cell, note: e.target.value })} />
-        <div className="modalfoot"><button className="btn ghost" onClick={() => setCell(null)}>Annuler</button><button className="btn primary" onClick={() => saveCell(cell)}>Enregistrer</button></div>
+        <div className="modalfoot">{cell.id && <button className="btn ghost danger" onClick={async () => { const { error } = await sb.from('daily_posts').delete().eq('id', cell.id); if (error) say('Erreur : ' + error.message); else { setCell(null); load(); } }}><Icon name="trash" />Retirer du plan</button>}<span className="grow" /><button className="btn ghost" onClick={() => setCell(null)}>Annuler</button><button className="btn primary" onClick={() => saveCell(cell)}>Enregistrer</button></div>
       </Modal>}
       {toast}
     </SubPage>

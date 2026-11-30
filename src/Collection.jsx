@@ -167,3 +167,41 @@ export function SubPage({ title, intro, tabs, value, onTab, children, actions })
     </div>
   );
 }
+
+/*
+  Fiche d'édition réutilisable pour n'importe quelle ligne : ajouter, modifier, supprimer.
+  table, cols (même format que Collection), row (ligne existante ou valeurs par défaut), pk (clé, « id » par défaut)
+*/
+export function RecordEditor({ table, cols, row, models = [], pk = 'id', title, onClose, onSaved, canDelete = true, deleteLabel, onDeleteAsk, beforeSave }) {
+  const team = useRefs();
+  const [edit, setEdit] = useState({ ...row });
+  const [ask, setAsk] = useState(false);
+  const [err, setErr] = useState('');
+  const ctx = { models, team };
+  const isNew = !row[pk];
+  async function save() {
+    try {
+      const body = clean(cols, edit);
+      if (beforeSave) beforeSave(body, edit);
+      for (const c of cols) if (c.required && (body[c.k] == null || body[c.k] === '')) throw new Error('« ' + c.l + ' » est obligatoire');
+      const { error } = isNew ? await sb.from(table).insert(body) : await sb.from(table).update(body).eq(pk, row[pk]);
+      if (error) throw new Error(error.message);
+      onSaved && onSaved(isNew ? 'Ajouté.' : 'Enregistré.'); onClose();
+    } catch (e) { setErr(e.message); }
+  }
+  async function remove() {
+    const { error } = await sb.from(table).delete().eq(pk, row[pk]);
+    if (error) { setErr(error.message); setAsk(false); return; }
+    onSaved && onSaved('Supprimé.'); onClose();
+  }
+  return (
+    <Modal title={title || (isNew ? 'Ajouter' : 'Modifier')} onClose={onClose} wide>
+      <div className="form2">{cols.filter(c => !c.readonly && !c.virtual && !c.hidden).map(c => <Field key={c.k} c={c} value={edit[c.k]} ctx={ctx} onChange={v => setEdit(x => ({ ...x, [c.k]: v }))} />)}</div>
+      {err && <div className="alert">{err}</div>}
+      {ask ? <div className="alert">
+        <p>{onDeleteAsk || 'Cette ligne sera effacée de la base. On ne peut pas revenir en arrière.'}</p>
+        <div className="toolbar"><button className="btn ghost" onClick={() => setAsk(false)}>Annuler</button><button className="btn danger" onClick={remove}><Icon name="trash" />Oui, supprimer</button></div>
+      </div> : <div className="modalfoot">{!isNew && canDelete && <button className="btn ghost danger" onClick={() => setAsk(true)}><Icon name="trash" />{deleteLabel || 'Supprimer'}</button>}<span className="grow" /><button className="btn ghost" onClick={onClose}>Annuler</button><button className="btn primary" onClick={save}>Enregistrer</button></div>}
+    </Modal>
+  );
+}

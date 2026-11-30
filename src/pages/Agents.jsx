@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { sb, rows, ago, fmtDT } from '../lib/sb.js';
 import { Icon, Pill, Empty, useToast } from '../ui.jsx';
+import { RecordEditor } from '../Collection.jsx';
+const AGENT_COLS = [
+  { k: 'name', l: 'Prénom', required: true }, { k: 'role', l: 'Rôle', required: true },
+  { k: 'status', l: 'Statut', type: 'select', required: true, opts: [['active', 'En service'], ['paused', 'En pause']] },
+  { k: 'color', l: 'Couleur (ex. #6b1a2b)' },
+  { k: 'mission', l: 'Mission', type: 'textarea', rows: 4 },
+  { k: 'auto_jobs', l: 'Ce qu\'il fait tout seul', type: 'list', wide: true },
+  { k: 'aliases', l: 'Autres noms', type: 'list', wide: true }
+];
 import { useAgents, Avatar, agentFor, lastOf, outText, SECTION_AGENT } from '../lib/agents.jsx';
 
 const HOME = Object.entries(SECTION_AGENT).reduce((o, [page, slug]) => (o[slug] ||= page, o), { adrien: 'admin' });
@@ -10,6 +19,7 @@ export default function Agents({ models }) {
   const [tasks, setTasks] = useState([]);
   const [tab, setTab] = useState('equipe');
   const [open, setOpen] = useState(null);
+  const [ed, setEd] = useState(null);
   const [toast, say] = useToast();
   const loadTasks = () => rows(sb.from('tasks').select('id,title,priority,status,created_by,created_at,model_id').in('status', ['todo', 'doing']).or('created_by.ilike.Auto%,created_by.ilike.agent:%').order('priority').order('created_at', { ascending: false }).limit(200)).then(setTasks).catch(() => {});
   useEffect(() => { loadTasks(); }, []);
@@ -35,13 +45,14 @@ export default function Agents({ models }) {
             <p className="muted small">{last ? 'Dernière action ' + ago(last.created_at) + ' : ' + last.action : 'Pas encore d\'action.'}</p>
             {last && outText(last.output) && <details><summary className="small">Lire son dernier compte rendu</summary><p className="small agdetail">{outText(last.output)}</p></details>}
             <div className="small"><b>{tk.length}</b> tâche(s) en cours{tk.slice(0, 3).map(t => <div key={t.id} className="tkrow"><span className="grow">{t.priority === 1 && <Pill c="red">Haute</Pill>} {t.title}</span><button className="btn sm ghost" onClick={() => done(t)}>Fait</button></div>)}</div>
-            <div className="toolbar"><button className="btn sm primary" onClick={() => openChat(a.slug)}><Icon name="chat" size={14} />Discuter avec {a.name}</button>{HOME[a.slug] && <a className="btn sm ghost" href={'#' + HOME[a.slug]}>Sa section</a>}<button className="btn sm ghost" onClick={() => toggle(a)}>{a.status === 'paused' ? 'Remettre en service' : 'Mettre en pause'}</button></div>
+            <div className="toolbar"><button className="btn sm primary" onClick={() => openChat(a.slug)}><Icon name="chat" size={14} />Discuter avec {a.name}</button>{HOME[a.slug] && <a className="btn sm ghost" href={'#' + HOME[a.slug]}>Sa section</a>}<button className="btn sm ghost" onClick={() => setEd(a)}>Modifier</button><button className="btn sm ghost" onClick={() => toggle(a)}>{a.status === 'paused' ? 'Remettre en service' : 'Mettre en pause'}</button></div>
           </article>);
       })}</div> : <Empty title="Chargement des agents…" />)}
       {tab === 'journal' && <section className="card">{log.length ? <ul className="feed">{log.map(l => { const a = agentFor(l.agent, agents); const o = outText(l.output); return (
         <li key={l.id}><span className="fic">{a ? <Avatar a={a} size={28} /> : <Icon name="cog" size={16} />}</span><span className="ftxt"><b>{a ? a.name : l.agent}</b> · {l.action}{o && <button className="linkbtn small" onClick={() => setOpen(open === l.id ? null : l.id)}>{open === l.id ? ' masquer' : ' détails'}</button>}{open === l.id && <small className="agdetail">{o}</small>}</span><small className="muted" title={fmtDT(l.created_at)}>{ago(l.created_at)}</small></li>); })}</ul> : <Empty title="Rien dans le journal" />}</section>}
       {tab === 'taches' && <section className="card">{tasks.length ? <ul className="feed">{tasks.map(t => { const a = agentFor(t.created_by, agents); return (
         <li key={t.id}><span className="fic">{a ? <Avatar a={a} size={28} /> : <Icon name="check" size={16} />}</span><span className="ftxt">{t.priority === 1 && <Pill c="red">Haute</Pill>} {t.title}{t.model_id && <small className="muted"> · {models.find(m => m.id === t.model_id)?.stage_name || ''}</small>}<small className="muted"> · {a ? a.name : t.created_by}</small></span><button className="btn sm ok" onClick={() => done(t)}><Icon name="check" size={14} />Fait</button></li>); })}</ul> : <Empty title="Aucune tâche en attente de tes agents" />}</section>}
+      {ed && <RecordEditor table="ai_agents" pk="slug" cols={AGENT_COLS} row={ed} title={'Modifier ' + ed.name} canDelete={false} onClose={() => setEd(null)} onSaved={m => { say(m); reload(); }} />}
       {toast}
     </div>
   );

@@ -642,3 +642,5 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-height:
   .coll-table, .table { overflow-x: auto; }
   .coll-table .tr { min-width: 860px; }
 }
+.list li.click { cursor: pointer; border-radius: 8px; }
+.list li.click:hover { background: #1d1620; }

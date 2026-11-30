@@ -2,6 +2,22 @@ import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { sb, rows, today, addDays, dayLabel, isLate, KIND, STATUS, safeUrl, isEnglish, fmtNum } from '../lib/sb.js';
 import { Icon, Tabs, Modal, ModelChips, ModelSelect, HubCards, Pill, Empty, useToast } from '../ui.jsx';
 import { Library } from './Evo.jsx';
+import { RecordEditor } from '../Collection.jsx';
+
+const S2 = (...o) => o;
+const REQ_COLS = [
+  { k: 'title', l: 'Demande', required: true, wide: true },
+  { k: 'model_id', l: 'Créatrice', type: 'model', required: true },
+  { k: 'kind', l: 'Type', type: 'select', required: true, opts: [S2('reel', 'Reel'), S2('script', 'Script'), S2('photo', 'Photo'), S2('story', 'Story'), S2('custom', 'Custom'), S2('social', 'Social media'), S2('other', 'Autre')] },
+  { k: 'status', l: 'Statut', type: 'select', required: true, opts: [S2('todo', 'À faire'), S2('to_check', 'À vérifier'), S2('redo', 'À refaire'), S2('approved', 'Validé'), S2('posted', 'Publié'), S2('vault', 'Dans le Vault'), S2('cancelled', 'Annulé')] },
+  { k: 'due_date', l: 'Pour le', type: 'date' },
+  { k: 'account_handle', l: 'Compte (sans @)' },
+  { k: 'ref_url', l: 'Lien de référence', type: 'url' },
+  { k: 'posted_url', l: 'Lien du post publié', type: 'url' },
+  { k: 'instructions', l: 'Consignes', type: 'textarea', rows: 6 },
+  { k: 'review_note', l: 'Note de vérification', type: 'textarea', rows: 2 }
+];
+const ReqCtx = React.createContext({ load: () => {}, models: [], say: () => {} });
 
 const TABS = [['todo', 'To Do List'], ['refaire', 'Reels à refaire'], ['modeles', 'Modèles de script'], ['scripts', 'Scripts'], ['social', 'Modèles social media'], ['uploads', 'Uploads'], ['verifier', 'À vérifier'], ['archive', 'Archive']];
 
@@ -64,6 +80,7 @@ export default function Contenu({ models, sub, reloadBase }) {
   const hubKey = ['verifier', 'archive'].includes(tab) ? 'todo' : tab;
 
   return (
+    <ReqCtx.Provider value={{ load, models, say }}>
     <div className="stack">
       <div className="pagehead">
         <div><h1>Contenu demandé</h1><p className="muted">Tout ce que tu demandes à tes créatrices, suivi au même endroit.</p></div>
@@ -85,6 +102,7 @@ export default function Contenu({ models, sub, reloadBase }) {
       )}
       {toast}
     </div>
+    </ReqCtx.Provider>
   );
 }
 
@@ -174,8 +192,11 @@ function ReceiveModal({ req, onClose, update, say }) {
 }
 
 function ReqTable({ list, update, onRedo, onReceive, showModel, models }) {
+  const rc = React.useContext(ReqCtx);
+  const [ed, setEd] = useState(null);
   return (
     <div className="table reqs">
+      {ed && <RecordEditor table="content_requests" cols={REQ_COLS} row={ed} models={rc.models} title="Modifier la demande" onClose={() => setEd(null)} onSaved={m => { rc.say(m); rc.load(); }} />}
       <div className="tr th"><span>Demande</span><span>Pour le</span><span>Statut</span><span>Actions</span></div>
       {list.map(r => {
         const st = STATUS[r.status] || STATUS.todo, late = isLate(r), ref = safeUrl(r.ref_url);
@@ -200,6 +221,7 @@ function ReqTable({ list, update, onRedo, onReceive, showModel, models }) {
               {r.status === 'approved' && <button className="btn sm ghost" onClick={() => update(r.id, { status: 'posted' }, 'Marqué publié.')}><Icon name="send" />Publié</button>}
               {!['posted', 'cancelled', 'vault'].includes(r.status) && <button className="iconbtn" title="Annuler la demande" onClick={() => update(r.id, { status: 'cancelled' }, 'Demande annulée.')}><Icon name="x" /></button>}
               {['posted', 'cancelled', 'vault'].includes(r.status) && <button className="btn sm ghost" onClick={() => update(r.id, { status: 'todo' }, 'Remise à faire.')}>Remettre</button>}
+              <button className="iconbtn" title="Modifier ou supprimer" onClick={() => setEd(r)}><Icon name="cog" /></button>
             </span>
           </div>
         );

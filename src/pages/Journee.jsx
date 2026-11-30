@@ -1,10 +1,24 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { sb, rows, today, addDays, dayLabel, safeUrl } from '../lib/sb.js';
 import { Icon, Pill, Modal, Empty, useToast } from '../ui.jsx';
+import { RecordEditor } from '../Collection.jsx';
+const PLAN_COLS = [
+  { k: 'title', l: 'Tâche', required: true, wide: true },
+  { k: 'day', l: 'Jour', type: 'date', required: true },
+  { k: 'category', l: 'Catégorie', type: 'select', required: true, opts: [['agence', 'Agence'], ['marketing', 'Marketing'], ['coaching', 'Coaching'], ['admin', 'Admin'], ['perso', 'Perso']] },
+  { k: 'priority', l: 'Priorité', type: 'select', required: true, opts: [['1', 'Haute'], ['2', 'Normale'], ['3', 'Basse']] },
+  { k: 'est_minutes', l: 'Durée estimée (min)', type: 'num' },
+  { k: 'done', l: 'Fait', type: 'bool' },
+  { k: 'help_title', l: 'Titre de l\'aide' },
+  { k: 'help_url', l: 'Lien utile', type: 'url' },
+  { k: 'help_body', l: 'Aide ou texte prêt à copier', type: 'textarea', rows: 5 },
+  { k: 'note', l: 'Note', type: 'textarea', rows: 2 }
+];
 
 const CAT = { agence: ['Agence', 'blue'], marketing: ['Marketing', 'gold'], coaching: ['Coaching', 'green'], admin: ['Admin', 'dark'], perso: ['Perso', 'gray'] };
 
 export default function Journee() {
+  const [editT, setEditT] = useState(null);
   const [day, setDay] = useState(today());
   const [plan, setPlan] = useState(null);
   const [hist, setHist] = useState([]);
@@ -103,8 +117,9 @@ export default function Journee() {
         {help.note && <p className="pre muted">{help.note}</p>}
         {safeUrl(help.help_url) && <p><a href={help.help_url} target="_blank" rel="noopener">Ouvrir le lien</a></p>}
         {!help.help_body && !help.note && <p className="muted">Pas de détail pour cette tâche.</p>}
-        <div className="modalfoot"><button className="btn ghost danger" onClick={() => remove(help)}><Icon name="trash" />Supprimer</button><span className="grow" /><button className="btn ghost" onClick={() => move(help, addDays(help.day, 1))}>Décaler à demain</button><button className="btn primary" onClick={() => { toggle(help); setHelp(null); }}>{help.done ? 'Remettre à faire' : 'Fait'}</button></div>
+        <div className="modalfoot"><button className="btn ghost danger" onClick={() => remove(help)}><Icon name="trash" />Supprimer</button><button className="btn ghost" onClick={() => { setEditT({ ...help, priority: String(help.priority) }); setHelp(null); }}><Icon name="cog" />Modifier</button><span className="grow" /><button className="btn ghost" onClick={() => move(help, addDays(help.day, 1))}>Décaler à demain</button><button className="btn primary" onClick={() => { toggle(help); setHelp(null); }}>{help.done ? 'Remettre à faire' : 'Fait'}</button></div>
       </Modal>}
+      {editT && <RecordEditor table="daily_plan" cols={PLAN_COLS} row={editT} title="Modifier la tâche" beforeSave={b => { b.priority = Number(b.priority) || 2; }} onClose={() => setEditT(null)} onSaved={m => { say(m); load(); }} />}
       {toast}
     </div>
   );

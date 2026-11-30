@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { sb, rows, fmtNum, safeUrl, fmtDT, addDays, today } from '../lib/sb.js';
 import { Icon, Modal, ModelChips, Pill, Empty, useToast } from '../ui.jsx';
+import { RecordEditor } from '../Collection.jsx';
 
 export const erOf = r => r.views ? ((Number(r.likes || 0) + Number(r.comments || 0)) / r.views * 100) : 0;
 export const gainOf = r => r.views_prev != null ? Math.max(0, (r.views || 0) - r.views_prev) : 0;
@@ -227,6 +228,7 @@ export function Reglages({ R, me, say, onClose }) {
 }
 
 export function Comptes({ accs, models, mid, reels, reload, say, refresh, platform }) {
+  const [ed, setEd] = useState(null);
   const [h, setH] = useState(''); const [pf, setPf] = useState(platform || 'instagram'); const [m, setM] = useState(mid || models[0]?.id || '');
   useEffect(() => { if (mid) setM(mid); }, [mid]);
   useEffect(() => { if (platform) setPf(platform); }, [platform]);
@@ -248,9 +250,10 @@ export function Comptes({ accs, models, mid, reels, reload, say, refresh, platfo
           <span>{models.find(x => x.id === a.model_id)?.stage_name || '—'}</span>
           <span className="num">{a.avg_views ? fmtNum(a.avg_views) : '—'}</span>
           <span className="muted">{a.last_read ? fmtDT(a.last_read) : 'Jamais'}</span>
-          <span className="acts"><button className="btn sm ghost" onClick={() => refresh(a.id)}><Icon name="refresh" />Relire</button><button className="iconbtn" title="Ne plus suivre" onClick={() => del(a)}><Icon name="trash" /></button></span>
+          <span className="acts"><button className="btn sm ghost" onClick={() => refresh(a.id)}><Icon name="refresh" />Relire</button><button className="iconbtn" title="Modifier" onClick={() => setEd(a)}><Icon name="cog" /></button><button className="iconbtn" title="Ne plus suivre" onClick={() => del(a)}><Icon name="trash" /></button></span>
         </div>)}
       </div> : <Empty title="Aucun compte suivi ici" />}
+      {ed && <RecordEditor table="ref_accounts" cols={[{ k: 'handle', l: 'Pseudo', required: true }, { k: 'platform', l: 'Plateforme', type: 'select', required: true, opts: [['instagram', 'Instagram'], ['tiktok', 'TikTok']] }, { k: 'model_id', l: 'Créatrice', type: 'model' }]} row={ed} models={models} title={'@' + ed.handle} onClose={() => setEd(null)} onSaved={m => { say(m); reload(); }} />}
     </section>
   );
 }
