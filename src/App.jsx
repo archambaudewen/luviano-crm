@@ -11,12 +11,14 @@ import Journee from './pages/Journee.jsx';
 import { Taches, Saisie, Recrutement, Coaching, Equipe, Finance, Protection, Trafic, Calendrier, Admin } from './pages/Modules.jsx';
 import { Live, Roadmap, Fiches, Requetes, Customs, Library, Daily, Batches } from './pages/Evo.jsx';
 import TrendFinder from './pages/TrendFinder.jsx';
+import Agents from './pages/Agents.jsx';
+import { AgentsProvider, AgentChip, useAgents, Avatar, SECTION_AGENT } from './lib/agents.jsx';
 import { Icon } from './ui.jsx';
 
 const OLD_COCKPIT = 'https://claude.ai/artifact/4CxUcV5xE3XsXuc2yfRxqy';
 
 const NAV = [
-  { group: null, items: [['journee', 'Ma journée', 'check'], ['dashboard', 'Dashboard', 'grid'], ['live', 'Live', 'pulse'], ['roadmap', 'Roadmap', 'map'], ['creatrices', 'Créatrices', 'users'], ['fiches', 'Fiches chatting', 'heartchat'], ['requetes', 'Requêtes', 'chat'], ['taches', 'Tâches', 'inbox']] },
+  { group: null, items: [['journee', 'Ma journée', 'check'], ['dashboard', 'Dashboard', 'grid'], ['live', 'Live', 'pulse'], ['agents', 'Agents IA', 'cog'], ['roadmap', 'Roadmap', 'map'], ['creatrices', 'Créatrices', 'users'], ['fiches', 'Fiches chatting', 'heartchat'], ['requetes', 'Requêtes', 'chat'], ['taches', 'Tâches', 'inbox']] },
   { group: 'Contenu', items: [['contenu', 'Contenu demandé', 'inbox'], ['customs', 'Demandes custom', 'box'], ['library', 'Library', 'images'], ['daily', 'Daily Content', 'cal'], ['batches', 'Batches', 'layers'], ['edit', 'Edit', 'film']] },
   { group: 'Marketing', items: [['radar', 'Radar', 'radar'], ['trends', 'Trend Finder', 'trend'], ['trafic', 'Trafic', 'send'], ['calendrier', 'Calendrier et briefs', 'film']] },
   { group: 'Suivi', items: [['saisie', 'Chiffres', 'trend'], ['protection', 'Protection', 'key']] },
@@ -40,7 +42,7 @@ export default function App() {
   }, []);
   if (session === undefined) return <div className="boot">Chargement…</div>;
   if (!session) return <Login />;
-  return <Shell session={session} />;
+  return <AgentsProvider session={session}><Shell session={session} /></AgentsProvider>;
 }
 
 function Shell({ session }) {
@@ -113,7 +115,7 @@ function Shell({ session }) {
           ))}
           <div className="navgroup">
             <div className="navlabel">Le reste</div>
-            <a href={OLD_COCKPIT} target="_blank" rel="noopener"><Icon name="external" /><span>Agents IA (ancien cockpit)</span></a>
+            <a href={OLD_COCKPIT} target="_blank" rel="noopener"><Icon name="external" /><span>Ancien cockpit</span></a>
           </div>
         </nav>
         <div className="me">
@@ -131,6 +133,7 @@ function Shell({ session }) {
         <header className="topbar">
           <button className="iconbtn menu" onClick={() => setOpen(o => !o)} aria-label="Menu"><Icon name="menu" /></button>
           <div className="crumbs">{(NAV.flatMap(g => g.items).find(i => i[0] === page) || [, 'Luviano'])[1]}{focus && <span className="focustag">{models.find(m => m.id === focus)?.stage_name}<button onClick={() => setFocus(null)} aria-label="Voir toutes les créatrices"><Icon name="x" size={12} /></button></span>}</div>
+          {allowed && <AgentChip page={page} />}
         </header>
         <main className="content">
           {err && <div className="alert">Connexion à la base impossible : {err}</div>}
@@ -163,11 +166,20 @@ function Shell({ session }) {
               {page === 'daily' && <Daily {...ctx} />}
               {page === 'batches' && <Batches {...ctx} sub={sub} />}
               {page === 'trends' && <TrendFinder {...ctx} sub={sub} />}
+              {page === 'agents' && <Agents {...ctx} />}
               {page === 'acces' && me?.role === 'owner' && <Acces {...ctx} />}
             </React.Fragment>
           )}
         </main>
+        {allowed && <ChatFab page={page} />}
       </div>
     </div>
   );
+}
+
+function ChatFab({ page }) {
+  const { agents, openChat } = useAgents();
+  const a = agents.find(x => x.slug === SECTION_AGENT[page]) || agents.find(x => x.slug === 'victor');
+  if (!a) return null;
+  return <button className="chatfab" onClick={() => openChat(a.slug)} title={'Discuter avec ' + a.name}><Avatar a={a} size={34} /><span>Discuter avec {a.name}</span></button>;
 }

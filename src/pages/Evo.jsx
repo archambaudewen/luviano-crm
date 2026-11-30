@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Collection, { SubPage } from '../Collection.jsx';
 import { sb, rows, today, addDays, dayLabel, fmtMoney, fmtDT, ago, copyText, isEnglish, safeUrl, STATUS, KIND, isLate } from '../lib/sb.js';
 import { Icon, Modal, ModelChips, ModelSelect, Pill, Empty, useToast } from '../ui.jsx';
+import { Avatar } from '../lib/agents.jsx';
 
 const S = (...o) => o;
 const pick = (tabs, sub) => (tabs.some(t => t[0] === sub) ? sub : tabs[0][0]);
@@ -17,6 +18,9 @@ export function Live({ models, allModels }) {
   const [shifts, setShifts] = useState([]);
   const [posts, setPosts] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [agents, setAgents] = useState([]);
+  const [alog, setAlog] = useState([]);
+  const [atasks, setAtasks] = useState([]);
   const [stats, setStats] = useState(null);
   const [sel, setSel] = useState(null);
   const [err, setErr] = useState('');
@@ -32,6 +36,13 @@ export function Live({ models, allModels }) {
         rows(sb.from('tasks').select('id,title,assigned_to,model_id,done_at,status').gte('done_at', since)),
         rows(sb.from('custom_orders').select('model_id,created_at').gte('created_at', since))
       ]);
+      const soft = q => q.then(r => r.data || [], () => []);
+      const [ag, al, at] = await Promise.all([
+        soft(sb.from('ai_agents').select('slug,name,role,color,status,aliases,sort').order('sort')),
+        soft(sb.from('agent_log').select('id,agent,action,output,created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(200)),
+        soft(sb.from('tasks').select('id,title,created_by,created_at').gte('created_at', since).or('created_by.ilike.Auto%,created_by.ilike.agent:%'))
+      ]);
+      setAgents(ag); setAlog(al); setAtasks(at);
       const mine = r => inModels(models, r.model_id);
       setFeed(a.filter(mine)); setTeam(tm.filter(x => !['ended', 'inactive', 'left'].includes(x.status))); setShifts(sh); setPosts(dp.filter(mine)); setTasks(tk);
       const now = Date.now();
@@ -43,7 +54,7 @@ export function Live({ models, allModels }) {
       setErr('');
     } catch (e) { setErr(e.message); }
   }, [models, t]);
-  useEffect(() => { load(); const i = setInterval(load, 30000); return () => clearInterval(i); }, [load]);
+  useEffect(() => { load(); const i = setInterval(load, 15000); return () => clearInterval(i); }, [load]);
   useEffect(() => {
     const ch = sb.channel('live-activity').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity' }, p => {
       if (inModels(models, p.new.model_id)) setFeed(f => [p.new, ...(f || [])].slice(0, 200));
@@ -53,7 +64,16 @@ export function Live({ models, allModels }) {
 
   const since = new Date(t + 'T00:00:00').toISOString();
   const hm = d => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const agentMatch = (ag, name) => { const n = String(name || '').toLowerCase().replace(/^auto · |^agent:/, ''); return [ag.name, ag.role, ag.slug, ...(ag.aliases || [])].some(x => x && String(x).toLowerCase() === n); };
+  const outText = o => !o ? '' : typeof o === 'string' ? o : o.text || o.message || o.reason || '';
   const actionsOf = node => {
+    if (node.kind === 'agent') {
+      const ag = node.ag;
+      return [
+        ...alog.filter(l => agentMatch(ag, l.agent)).map(l => ({ at: l.created_at, text: l.action, detail: outText(l.output) })),
+        ...atasks.filter(k => agentMatch(ag, k.created_by)).map(k => ({ at: k.created_at, text: 'Tâche créée : ' + k.title }))
+      ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    }
     if (node.kind === 'model') return (feed || []).filter(a => a.model_id === node.id && a.at >= since).map(a => ({ at: a.at, text: a.text }));
     const out = [];
     for (const x of shifts.filter(x => x.member_id === node.id)) out.push({ at: x.starts_at, text: 'Shift ' + hm(x.starts_at) + ' → ' + hm(x.ends_at) + (x.model_id ? ' sur ' + nameOf(allModels, x.model_id) : '') + (x.revenue ? ' · ' + fmtMoney(x.revenue) : '') });
@@ -64,24 +84,26 @@ export function Live({ models, allModels }) {
   const now = Date.now();
   const left = team.map(m => ({ kind: 'team', id: m.id, name: m.display_name, role: { va: 'VA', chatter: 'Chatter', manager: 'Manager' }[m.role] || m.role, onShift: shifts.some(x => x.member_id === m.id && new Date(x.starts_at).getTime() <= now && new Date(x.ends_at).getTime() >= now) }));
   const right = models.map(m => ({ kind: 'model', id: m.id, name: m.stage_name, role: 'Créatrice' }));
-  for (const n of [...left, ...right]) n.count = actionsOf(n).length;
+  const bottom = agents.map(ag => ({ kind: 'agent', id: 'ag-' + ag.slug, name: ag.name, role: ag.role, color: ag.color, paused: ag.status !== 'active', ag }));
+  for (const n of [...left, ...right, ...bottom]) n.count = actionsOf(n).length;
+  const agentsActive = bottom.filter(n => n.count).length;
 
   return (
     <SubPage title="Live" intro="Toutes les actions de l'agence, en direct, avec l'heure.">
       {err && <div className="alert">{err}</div>}
-      <div className="livechips"><span><span className="livedot" />En direct</span><span><b>{stats?.shift ?? 0}</b> en shift</span><span><b>{stats?.received ?? 0}</b> contenus reçus</span><span><b>{stats?.customs ?? 0}</b> customs demandées</span></div>
+      <div className="livechips"><span><span className="livedot" />En direct</span><span><b>{stats?.shift ?? 0}</b> en shift</span><span><b>{stats?.received ?? 0}</b> contenus reçus</span><span><b>{stats?.customs ?? 0}</b> customs demandées</span>{bottom.length > 0 && <span><b>{agentsActive}</b> agent(s) IA actif(s)</span>}<span className="muted small">Mise à jour toutes les 15 s</span></div>
       <section className="card livemap">
-        <LiveGraph left={left} right={right} sel={sel} onSel={setSel} />
-        {sel && (() => { const n = [...left, ...right].find(x => x.id === sel); if (!n) return null; const acts = actionsOf(n); return (
+        {(() => { const act = n => n.count > 0 || n.onShift; const L = left.filter(act), R = right.filter(act), B = bottom.filter(act); return L.length + R.length + B.length ? <LiveGraph left={L} right={R} bottom={B} sel={sel} onSel={setSel} /> : <Empty title="Personne n'est actif pour l'instant">Dès qu'un membre de l'équipe commence un shift ou poste, qu'une créatrice envoie du contenu ou qu'un agent IA travaille, il apparaît ici. La page se met à jour toute seule.</Empty>; })()}
+        {sel && (() => { const n = [...left, ...right, ...bottom].find(x => x.id === sel); if (!n) return null; const acts = actionsOf(n); return (
           <div className="livepanel" role="region" aria-label={'Actions de ' + n.name}>
-            <div className="cardhead"><div><b>{n.name}</b> <small className="muted">{n.role}{n.onShift ? ' · en shift' : ''}</small></div><button className="iconbtn" onClick={() => setSel(null)} aria-label="Fermer"><Icon name="x" /></button></div>
-            {acts.length ? <ul className="feed">{acts.map((a, i) => <li key={i}><small className="muted">{hm(a.at)}</small><span className="ftxt">{a.text}</span></li>)}</ul> : <p className="muted small">Aucune action aujourd'hui.</p>}
+            <div className="cardhead"><div><b>{n.name}</b> <small className="muted">{n.kind === 'agent' ? 'Agent IA · ' : ''}{n.role}{n.onShift ? ' · en shift' : ''}{n.paused ? ' · en pause' : ''}</small></div><button className="iconbtn" onClick={() => setSel(null)} aria-label="Fermer"><Icon name="x" /></button></div>
+            {acts.length ? <ul className="feed">{acts.map((a, i) => <li key={i}><small className="muted">{hm(a.at)}</small><span className="ftxt"><b>{a.text}</b>{a.detail && <small className="agdetail">{a.detail}</small>}</span></li>)}</ul> : <p className="muted small">Aucune action aujourd'hui.</p>}
           </div>); })()}
       </section>
       <section className="card">
         <div className="cardhead"><h2>Fil de l'agence</h2><span className="muted small">Se met à jour tout seul</span></div>
-        {!feed ? <div className="skeleton">Chargement…</div> : feed.length ? <ul className="feed">{feed.slice(0, 60).map(a => (
-          <li key={a.id}><span className="fic"><Icon name={KIND_IC[a.kind] || 'pulse'} size={16} /></span><span className="ftxt">{a.model_id && <b>{nameOf(allModels, a.model_id)} · </b>}{a.text}</span><small className="muted" title={fmtDT(a.at)}>{ago(a.at)}</small></li>
+        {!feed ? <div className="skeleton">Chargement…</div> : feed.length || alog.length ? <ul className="feed">{[...feed.map(a => ({ ...a, k: 'a' + a.id })), ...alog.map(l => ({ k: 'l' + l.id, at: l.created_at, kind: 'agent', agent: l.agent, text: l.action }))].sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 60).map(a => (
+          <li key={a.k}><span className="fic"><Icon name={a.kind === 'agent' ? 'cog' : (KIND_IC[a.kind] || 'pulse')} size={16} /></span><span className="ftxt">{a.kind === 'agent' ? <b>{(agents.find(g => agentMatch(g, a.agent)) || {}).name || a.agent} (IA) · </b> : a.model_id && <b>{nameOf(allModels, a.model_id)} · </b>}{a.text}</span><small className="muted" title={fmtDT(a.at)}>{ago(a.at)}</small></li>
         ))}</ul> : <Empty title="Rien pour l'instant">Dès qu'une demande, un fichier, un custom ou une requête bouge, ça s'affiche ici.</Empty>}
       </section>
     </SubPage>
@@ -91,9 +113,24 @@ export function Live({ models, allModels }) {
 const NODE_COLORS = { VA: '#e7b6f2', Chatter: '#f5b3d4', Manager: '#9fb8ff', Créatrice: ['#67d3f0', '#f5b3d4', '#f3a9c8', '#d9b8f5', '#9ea3ff', '#b6a6ff'] };
 const initials = n => n.split(/[\s&]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
-function LiveGraph({ left, right, sel, onSel }) {
-  const W = 1000, rows_ = Math.max(left.length, right.length, 4), H = Math.max(420, rows_ * 78 + 60), cx = W / 2, cy = H / 2;
-  const place = (list, x) => list.map((n, i) => ({ ...n, x, y: list.length === 1 ? cy : 50 + i * ((H - 100) / (list.length - 1)) }));
+function LiveGraph({ left, right, bottom = [], sel, onSel }) {
+  const W = 1000, rows_ = Math.max(left.length, right.length, 1), H0 = Math.max(240, rows_ * 86 + 50), cx = W / 2, cy = H0 / 2;
+  const perRow = 8, aRows = Math.ceil(bottom.length / perRow), H = H0 + (aRows ? 70 + aRows * 112 : 0);
+  const B = bottom.map((n, i) => { const r = Math.floor(i / perRow), inRow = Math.min(perRow, bottom.length - r * perRow), c = i % perRow; return { ...n, x: (W / inRow) * (c + 0.5), y: H0 + 70 + r * 112 }; });
+  const acurve = n => `M${n.x},${n.y - 26} C${n.x},${(n.y + cy) / 2} ${cx},${cy + 120} ${cx},${cy + 68}`;
+  const anode = n => {
+    const on = sel === n.id;
+    return (
+      <g key={n.id} className={'lnode' + (on ? ' on' : '') + (n.paused ? ' paused' : '')} role="button" tabIndex={0} aria-label={'Agent IA ' + n.name + ', ' + n.role + ', ' + (n.count ? n.count + ' action(s) aujourd\'hui' : 'aucune action aujourd\'hui')} onClick={() => onSel(on ? null : n.id)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && onSel(on ? null : n.id)}>
+        <title>{n.role + (n.count ? ' · ' + n.count + ' action(s) aujourd\'hui' : ' · aucune action aujourd\'hui')}</title>
+        <circle cx={n.x} cy={n.y} r="27" fill={n.color || '#6a4c93'} stroke={on ? '#fff' : 'none'} strokeWidth="3" />
+        <Avatar a={n.ag} size={50} x={n.x - 25} y={n.y - 25} />
+        {n.count > 0 && <><circle cx={n.x + 22} cy={n.y - 22} r="10" fill="#4cc38a" /><text x={n.x + 22} y={n.y - 18} textAnchor="middle" className="lbadge">{n.count}</text></>}
+        <text x={n.x} y={n.y + 44} textAnchor="middle" className="lname sm">{n.name}</text>
+        <text x={n.x} y={n.y + 62} textAnchor="middle" className="lrole sm">{n.role.length > 20 ? n.role.slice(0, 19) + '…' : n.role}</text>
+      </g>);
+  };
+  const place = (list, x) => list.map((n, i) => ({ ...n, x, y: list.length === 1 ? cy : 50 + i * ((H0 - 100) / (list.length - 1)) }));
   const L = place(left, 90), R = place(right, 910);
   const curve = (n, side) => { const x1 = side === 'L' ? n.x + 205 : n.x - 205, x2 = side === 'L' ? cx - 70 : cx + 70; const mx = (x1 + x2) / 2; return `M${x1},${n.y} C${mx},${n.y} ${mx},${cy} ${x2},${cy}`; };
   const node = (n, side, i) => {
@@ -112,6 +149,8 @@ function LiveGraph({ left, right, sel, onSel }) {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="lgraph" role="img" aria-label="Carte de l'agence en direct">
       <defs><radialGradient id="lglow"><stop offset="0%" stopColor="#8b7bff" stopOpacity=".55" /><stop offset="100%" stopColor="#8b7bff" stopOpacity="0" /></radialGradient></defs>
+      {B.length > 0 && <text x="24" y={H0 + 22} className="lsect">AGENTS IA</text>}
+      {B.map(n => <path key={'b' + n.id} d={acurve(n)} className={'lline ai' + (n.count ? ' act' : '') + (sel === n.id ? ' on' : '')} />)}
       {L.map(n => <path key={'l' + n.id} d={curve(n, 'L')} className={'lline' + (n.count || n.onShift ? ' act' : '') + (sel === n.id ? ' on' : '')} />)}
       {R.map(n => <path key={'r' + n.id} d={curve(n, 'R')} className={'lline' + (n.count ? ' act' : '') + (sel === n.id ? ' on' : '')} />)}
       <circle cx={cx} cy={cy} r="110" fill="url(#lglow)" />
@@ -120,6 +159,7 @@ function LiveGraph({ left, right, sel, onSel }) {
       <text x={cx} y={cy + 22} textAnchor="middle" className="lcsub">en direct</text>
       {L.map((n, i) => node(n, 'L', i))}
       {R.map((n, i) => node(n, 'R', i))}
+      {B.map(anode)}
       {!left.length && <text x="190" y={cy} textAnchor="middle" className="lrole">Ajoute l'équipe dans Équipe</text>}
     </svg>
   );
@@ -314,7 +354,7 @@ export function Requetes({ models, reloadBase }) {
 }
 
 /* ================= DEMANDES CUSTOM ================= */
-const CST = [S('to_confirm', 'À confirmer avec elle', 'amber'), S('to_shoot', 'À tourner', 'blue'), S('received', 'Reçu, à livrer', 'gold'), S('delivered', 'Livré', 'green'), S('refused', 'Refusé', 'red')];
+const CST = [S('to_confirm', 'À confirmer', 'amber'), S('to_shoot', 'À tourner', 'blue'), S('received', 'Reçu, à livrer', 'gold'), S('delivered', 'Livré', 'green'), S('refused', 'Refusé', 'red')];
 const CUSTOM = {
   table: 'custom_orders', order: [['deadline', 'asc'], ['created_at', 'desc']], addLabel: 'Nouveau custom', sum: 'price',
   defaults: () => ({ status: 'to_confirm', platform: 'onlyfans', paid: false, deadline: addDays(today(), 3) }),
@@ -340,7 +380,7 @@ export function Customs({ models, reloadBase }) {
     await patch(r, { status: 'to_shoot' }, 'Ajouté à sa to-do de contenu.');
   }
   return <SubPage title="Demandes custom" intro="Les contenus sur mesure demandés par les fans : prix, délai, et où en est chaque commande. Rien n'est promis au fan avant son accord.">
-    <Collection cfg={CUSTOM} models={models} onChange={reloadBase} actionsW="250px" extraActions={(r, patch, say) => <>
+    <Collection cfg={CUSTOM} models={models} onChange={reloadBase} actionsW="290px" extraActions={(r, patch, say) => <>
       {r.status === 'to_confirm' && <><button className="btn sm ok" onClick={() => toTodo(r, patch, say)}>Elle accepte</button><button className="btn sm ghost" onClick={() => patch(r, { status: 'refused' }, 'Refusé.')}>Refus</button></>}
       {r.status === 'to_shoot' && <button className="btn sm" onClick={() => patch(r, { status: 'received' }, 'Reçu.')}><Icon name="inbox" />Reçu</button>}
       {r.status === 'received' && <button className="btn sm ok" onClick={() => patch(r, { status: 'delivered', delivered_at: new Date().toISOString() }, 'Livré au fan.')}><Icon name="send" />Livré</button>}
@@ -416,7 +456,7 @@ export function Library({ models, sub, embedded }) {
       <div className="tabs" role="tablist">{MST.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => goTab(k)}>{l}{counts[k] ? <i>{counts[k]}</i> : null}</button>)}</div>
       <div className="toolbar wrap">{models.length > 1 && <ModelChips models={models} value={mid} onChange={setMid} />}<span className="grow" /><div className="seg">{[['all', 'Tout'], ['video', 'Vidéos'], ['photo', 'Photos']].map(([k, l]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{l}</button>)}</div></div>
       {!items ? <div className="skeleton">Chargement…</div> : list.length ? (
-        <div className="mgrid">{list.map(x => (
+        <div className="libgrid">{list.map(x => (
           <button key={x.id} className="mtile" onClick={() => setOpen(x)}>
             {urls[x.path] ? (x.kind === 'photo' ? <img src={urls[x.path]} alt={x.file_name || ''} loading="lazy" /> : <video src={urls[x.path] + '#t=0.5'} muted preload="metadata" />) : <div className="thumbph"><Icon name={x.kind === 'photo' ? 'images' : 'play'} /></div>}
             {x.kind === 'video' && <span className="mplay"><Icon name="play" size={14} /></span>}

@@ -19,7 +19,13 @@ export default function Creatrices({ models, sub }) {
         rows(sb.from('team_members').select('id,display_name,role').eq('status', 'active').order('display_name')),
         rows(sb.from('model_assignments').select('model_id,member_id'))
       ]);
-      setData({ stats, va, accs, team, assign });
+      const soft = q => q.then(r => r.data || [], () => []);
+      const [reqs, customs, sheets] = await Promise.all([
+        soft(sb.from('content_requests').select('model_id,status,due_date').in('status', ['todo', 'redo', 'to_check'])),
+        soft(sb.from('custom_orders').select('model_id,status').in('status', ['to_confirm', 'to_shoot', 'received'])),
+        soft(sb.from('chat_sheets').select('model_id,updated_at'))
+      ]);
+      setData({ stats, va, accs, team, assign, reqs, customs, sheets });
     } catch (e) { say('Erreur : ' + e.message); }
   }, [say]);
   useEffect(() => { load(); }, [load]);
@@ -31,16 +37,30 @@ export default function Creatrices({ models, sub }) {
   return (
     <div className="stack">
       <div className="pagehead"><div><h1>Créatrices</h1><p className="muted">{models.length} créatrices actives</p></div></div>
-      <div className="mgrid">
+      <div className="mgrid big">
         {models.map(m => {
           const g = gross(m.id), p = m.monthly_target ? Math.min(100, g / m.monthly_target * 100) : 0;
           const team = data.assign.filter(a => a.model_id === m.id).map(a => data.team.find(t => t.id === a.member_id)?.display_name).filter(Boolean);
+          const req = (data.reqs || []).filter(r => r.model_id === m.id), late = req.filter(r => r.status !== 'to_check' && r.due_date && r.due_date < today()).length, check = req.filter(r => r.status === 'to_check').length;
+          const accs = data.accs.filter(a => a.model_id === m.id), va = data.va.filter(a => a.model_id === m.id && a.status === 'active');
+          const cus = (data.customs || []).filter(c => c.model_id === m.id).length;
+          const sheet = (data.sheets || []).some(x => x.model_id === m.id);
           return (
             <a key={m.id} className="mcard" href={'#creatrices/' + m.id}>
-              <div className="mcardtop"><span className="mini xl">{m.stage_name[0]}</span><div><b>{m.stage_name}</b><small>{m.niche || 'Niche à définir'}</small></div><Pill c={m.status === 'active' ? 'green' : 'gray'}>{m.status === 'active' ? 'Active' : m.status}</Pill></div>
-              <div className="mstats"><div><span>Ce mois</span><b>{fmtMoney(g)}</b></div><div><span>Objectif</span><b>{m.monthly_target ? fmtMoney(m.monthly_target) : '—'}</b></div><div><span>Part agence</span><b>{m.revenue_share_pct != null ? m.revenue_share_pct + ' %' : '—'}</b></div></div>
-              <div className="bar"><i style={{ width: p + '%' }} className={p >= 70 ? 'ok' : p >= 35 ? 'mid' : 'low'} /></div>
-              <small className="muted">{team.length ? 'Équipe : ' + team.join(', ') : 'Aucun membre assigné'}</small>
+              <div className="mcardtop"><span className="mini xl">{m.stage_name[0]}</span><div><b>{m.stage_name}</b><small>{m.niche || 'Niche à définir'}{m.management_type ? ' · ' + m.management_type : ''}</small></div><Pill c={m.status === 'active' ? 'green' : 'gray'}>{m.status === 'active' ? 'Active' : m.status}</Pill></div>
+              <div className="mstats">
+                <div><span>Ce mois</span><b>{fmtMoney(g)}</b></div>
+                <div><span>Objectif</span><b>{m.monthly_target ? fmtMoney(m.monthly_target) : '—'}</b></div>
+                <div><span>Part agence</span><b>{m.revenue_share_pct != null ? m.revenue_share_pct + ' %' : '—'}</b></div>
+              </div>
+              <div><div className="bar big"><i style={{ width: p + '%' }} className={p >= 70 ? 'ok' : p >= 35 ? 'mid' : 'low'} /></div><small className="muted">{m.monthly_target ? Math.round(p) + ' % de l\'objectif' : 'Pas d\'objectif : ajoute-le dans sa fiche'}</small></div>
+              <div className="mfacts">
+                <span><b>{accs.length}</b> compte(s) plateforme</span>
+                <span><b>{va.length}</b> compte(s) VA</span>
+                <span className={late ? 'bad' : ''}><b>{req.length}</b> demande(s){late ? ' · ' + late + ' en retard' : ''}{check ? ' · ' + check + ' à vérifier' : ''}</span>
+                <span><b>{cus}</b> custom(s) en cours</span>
+              </div>
+              <div className="mfoot"><small className="muted">{team.length ? 'Équipe : ' + team.join(', ') : 'Aucun membre assigné'}</small>{!sheet && <Pill c="amber">Fiche chatting à faire</Pill>}</div>
             </a>
           );
         })}
@@ -66,11 +86,12 @@ function Fiche({ m, data, gross, reload, say, toast }) {
   return (
     <div className="stack">
       <div className="pagehead"><div><a className="back" href="#creatrices">← Créatrices</a><h1>{m.stage_name}</h1><p className="muted">{m.niche}</p></div>
-        <div className="toolbar"><a className="btn" href={'#contenu/todo'}><Icon name="inbox" />Sa to-do</a>{safeUrl(m.contract_url) && <a className="btn ghost" href={m.contract_url} target="_blank" rel="noopener">Contrat</a>}</div></div>
+        <div className="toolbar"><a className="btn" href={'#contenu/todo'}><Icon name="inbox" />Sa to-do</a><a className="btn ghost" href="#fiches">Fiche chatting</a><a className="btn ghost" href="#roadmap">Roadmap</a><a className="btn ghost" href="#library">Library</a>{safeUrl(m.contract_url) && <a className="btn ghost" href={m.contract_url} target="_blank" rel="noopener">Contrat</a>}</div></div>
       <section className="kpis">
         <div className="kpi"><span>Chiffre du mois</span><b>{fmtMoney(gross)}</b></div>
         <div className="kpi"><span>Objectif</span><b>{m.monthly_target ? fmtMoney(m.monthly_target) : '—'}</b></div>
         <div className="kpi"><span>Progression</span><b>{m.monthly_target ? Math.round(gross / m.monthly_target * 100) + ' %' : '—'}</b></div>
+        <div className="kpi"><span>Demandes en cours</span><b>{(data.reqs || []).filter(r => r.model_id === m.id).length}</b><small>{(data.customs || []).filter(c => c.model_id === m.id).length} custom(s) en cours</small></div>
       </section>
       <div className="two">
         <section className="card"><div className="cardhead"><h2>Profil</h2></div>
