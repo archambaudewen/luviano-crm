@@ -134,9 +134,57 @@ const BENCH = {
   table: 'benchmark_accounts', order: [['niche', 'asc'], ['followers', 'desc']], addLabel: 'Ajouter un compte', where: q => q.eq('niche', 'Coaching OFM (FR)'), defaults: () => ({ niche: 'Coaching OFM (FR)', platform: 'instagram' }),
   cols: [{ k: 'handle', l: 'Compte', list: true, w: '1.8fr' }, { k: 'platform', l: 'Plateforme', list: true }, { k: 'why', l: 'Pourquoi', list: true, w: '2.4fr', clip: true, type: 'textarea' }, { k: 'url', l: 'Lien', type: 'url', list: true }, { k: 'followers', l: 'Abonnés', type: 'num' }, { k: 'niche', l: 'Niche' }, { k: 'what_works', l: 'Ce qui marche', type: 'textarea' }]
 };
+function CoachDash() {
+  const [d, setD] = React.useState(null);
+  const [msg, setMsg] = React.useState('');
+  const load = React.useCallback(async () => {
+    const [l, s] = await Promise.all([rows(sb.from('coaching_leads').select('*').order('updated_at', { ascending: false })), rows(sb.from('coaching_setters').select('*'))]).catch(() => [[], []]);
+    setD({ l, s });
+  }, []);
+  React.useEffect(() => { load(); }, [load]);
+  if (!d) return <div className="skeleton">Chargement…</div>;
+  const { l, s } = d, n = st => l.filter(x => x.stage === st).length;
+  const shows = n('call_done') + n('won'), booked = shows + n('no_show') + n('booked');
+  const cash = l.reduce((a, x) => a + Number(x.first_payment || 0) + (x.second_paid ? Number(x.second_payment || 0) : 0), 0);
+  const due = l.filter(x => x.stage === 'won' && !x.second_paid).reduce((a, x) => a + Number(x.second_payment || 0), 0);
+  const upcoming = l.filter(x => x.stage === 'booked' && x.call_at && x.call_at >= new Date().toISOString()).sort((a, b) => a.call_at.localeCompare(b.call_at));
+  async function move(x, dir) {
+    const order = ['new', 'talking', 'qualified', 'booked', 'call_done', 'won'];
+    const i = order.indexOf(x.stage); const nx = order[Math.max(0, Math.min(order.length - 1, i + dir))];
+    if (i < 0 || nx === x.stage) return;
+    const { error } = await sb.from('coaching_leads').update({ stage: nx, updated_at: new Date().toISOString() }).eq('id', x.id);
+    setMsg(error ? 'Erreur : ' + error.message : ''); load();
+  }
+  const cols = [['new', 'Nouveaux'], ['talking', 'En discussion'], ['qualified', 'Qualifiés'], ['booked', 'Appel réservé'], ['call_done', 'Appel fait'], ['won', 'Vendus']];
+  return (
+    <div className="stack">
+      <div className="kpis auto">
+        <div className="kpi"><span>Prospects en cours</span><b>{l.filter(x => !['won', 'lost'].includes(x.stage)).length}</b></div>
+        <div className="kpi"><span>Appels réservés à venir</span><b>{upcoming.length}</b></div>
+        <div className="kpi"><span>Présence aux appels</span><b>{booked ? Math.round(shows / booked * 100) + ' %' : '—'}</b><small className="muted">{n('no_show')} absent(s)</small></div>
+        <div className="kpi"><span>Taux de vente après appel</span><b>{shows ? Math.round(n('won') / shows * 100) + ' %' : '—'}</b><small className="muted">{n('won')} vente(s)</small></div>
+        <div className="kpi"><span>Encaissé</span><b>{fmtMoney(cash)}</b>{due ? <small className="muted">{fmtMoney(due)} restent à encaisser</small> : null}</div>
+      </div>
+      {msg && <div className="alert">{msg}</div>}
+      {!l.length ? <Empty title="Pas encore de prospect">Ajoute tes prospects dans l'onglet « Prospects » : le pipeline et les taux se calculent tout seuls.</Empty> :
+        <div className="kanban six">{cols.map(([k, t], ci) => { const c = l.filter(x => x.stage === k); return (
+          <section key={k} className="kcol"><div className="kcolhead"><b>{t}</b><i>{c.length}</i></div>
+            {c.slice(0, 30).map(x => <article key={x.id} className="kcard"><div className="kmain static"><b>{x.handle}</b><small className="muted">{x.call_at && k === 'booked' ? 'Appel ' + new Date(x.call_at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : (s.find(z => z.id === x.setter_id)?.name || '')}{x.offer_total ? ' · ' + fmtMoney(x.offer_total) : ''}</small></div>
+              <span className="kmove">{ci > 0 && <button className="iconbtn" title="Reculer" onClick={() => move(x, -1)}>‹</button>}{ci < cols.length - 1 && <button className="iconbtn" title="Avancer" onClick={() => move(x, 1)}>›</button>}</span></article>)}
+            {!c.length && <p className="muted small kempty">Vide</p>}
+          </section>); })}</div>}
+      {s.length > 0 && <section className="card"><div className="cardhead"><h2>Setters</h2></div>
+        <div className="table perf"><div className="tr th"><span>Setter</span><span className="num">Prospects</span><span className="num">Appels</span><span className="num">Ventes</span><span className="num">Objectif appels / sem.</span><span /></div>
+          {s.map(z => { const m = l.filter(x => x.setter_id === z.id); return <div className="tr" key={z.id}><span><b>{z.name}</b> <small className="muted">{z.status}</small></span><span className="num" data-l="Prospects">{m.length}</span><span className="num" data-l="Appels">{m.filter(x => ['booked', 'call_done', 'won', 'no_show'].includes(x.stage)).length + Number(z.calls_manual || 0)}</span><span className="num" data-l="Ventes">{m.filter(x => x.stage === 'won').length + Number(z.sales_manual || 0)}</span><span className="num" data-l="Objectif / sem.">{z.weekly_call_target || '—'}</span><span /></div>; })}
+        </div></section>}
+    </div>
+  );
+}
+
 export function Coaching({ models, sub }) {
-  const tabs = [['leads', 'Prospects'], ['setters', 'Setters'], ['sources', 'Où trouver des prospects']]; const t = pick(tabs, sub);
+  const tabs = [['tableau', 'Tableau de bord'], ['leads', 'Prospects'], ['setters', 'Setters'], ['sources', 'Où trouver des prospects']]; const t = pick(tabs, sub);
   return <SubPage title="Coaching" intro="Ton pipeline de vente de coaching, tes setters et les comptes OFM où trouver des prospects." tabs={tabs} value={t} onTab={k => go('coaching', k)}>
+    {t === 'tableau' && <CoachDash />}
     {t === 'leads' && <Collection cfg={LEADS} models={models} />}
     {t === 'setters' && <Collection cfg={SETTERS} models={models} />}
     {t === 'sources' && <Collection cfg={BENCH} models={models} />}

@@ -13,13 +13,16 @@ import { Live, Roadmap, Fiches, Requetes, Customs, Library, Daily, Batches } fro
 import TrendFinder from './pages/TrendFinder.jsx';
 import Agents from './pages/Agents.jsx';
 import { ActionsButton } from './lib/actions.jsx';
+import { SearchPalette, canSee } from './lib/search.jsx';
+import Stats from './pages/Stats.jsx';
+import Fans from './pages/Fans.jsx';
 import { AgentsProvider, AgentChip, useAgents, Avatar, SECTION_AGENT } from './lib/agents.jsx';
 import { Icon } from './ui.jsx';
 
 const OLD_COCKPIT = 'https://claude.ai/artifact/4CxUcV5xE3XsXuc2yfRxqy';
 
 const NAV = [
-  { group: null, items: [['journee', 'Ma journée', 'check'], ['dashboard', 'Dashboard', 'grid'], ['live', 'Live', 'pulse'], ['agents', 'Agents IA', 'cog'], ['roadmap', 'Roadmap', 'map'], ['creatrices', 'Créatrices', 'users'], ['fiches', 'Fiches chatting', 'heartchat'], ['requetes', 'Requêtes', 'chat'], ['taches', 'Tâches', 'inbox']] },
+  { group: null, items: [['journee', 'Ma journée', 'check'], ['dashboard', 'Dashboard', 'grid'], ['live', 'Live', 'pulse'], ['agents', 'Agents IA', 'cog'], ['roadmap', 'Roadmap', 'map'], ['stats', 'Statistiques', 'trend'], ['creatrices', 'Créatrices', 'users'], ['fans', 'Fans', 'heart'], ['fiches', 'Fiches chatting', 'heartchat'], ['requetes', 'Requêtes', 'chat'], ['taches', 'Tâches', 'inbox']] },
   { group: 'Contenu', items: [['contenu', 'Contenu demandé', 'inbox'], ['customs', 'Demandes custom', 'box'], ['library', 'Library', 'images'], ['daily', 'Daily Content', 'cal'], ['batches', 'Batches', 'layers'], ['edit', 'Edit', 'film']] },
   { group: 'Marketing', items: [['radar', 'Radar', 'radar'], ['trends', 'Trend Finder', 'trend'], ['trafic', 'Trafic', 'send'], ['calendrier', 'Calendrier et briefs', 'film']] },
   { group: 'Suivi', items: [['saisie', 'Chiffres', 'trend'], ['protection', 'Protection', 'key']] },
@@ -57,6 +60,8 @@ function Shell({ session }) {
   const [notifs, setNotifs] = useState([]);
   const [bell, setBell] = useState(false);
   const [tick, setTick] = useState(0);
+  const [search, setSearch] = useState(false);
+  useEffect(() => { const f = e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch(s => !s); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   const setFocus = v => { setFocusRaw(v); try { v ? localStorage.setItem('focus', v) : localStorage.removeItem('focus'); } catch {} };
 
   const loadBase = useCallback(async () => {
@@ -94,6 +99,7 @@ function Shell({ session }) {
     // en attente du premier chargement
   }
   const allowed = me !== null;
+  const role = me?.role || 'member';
   const scoped = focus ? models.filter(m => m.id === focus) : models;
   const ctx = { models: scoped.length ? scoped : models, allModels: models, focus, me, reloadBase: loadBase, session };
   const refreshAll = () => { loadBase(); setTick(t => t + 1); };
@@ -103,11 +109,12 @@ function Shell({ session }) {
       <aside className="side">
         <div className="brand"><img src="/logo.svg" alt="" /><div><b>Luviano</b><span>CRM agence</span></div><button className="iconbtn" title="Tout recharger" onClick={refreshAll}><Icon name="refresh" /></button></div>
         <label className="focuspick"><Icon name="users" /><select aria-label="Créatrice affichée" value={focus || ''} onChange={e => setFocus(e.target.value || null)}><option value="">Toutes les créatrices</option>{models.map(m => <option key={m.id} value={m.id}>{m.stage_name}</option>)}</select></label>
+        <button className="searchbtn" onClick={() => setSearch(true)}><Icon name="search" size={16} /><span>Rechercher</span><kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
         <nav>
-          {NAV.map(g => (
+          {NAV.filter(g => g.items.some(([k]) => canSee(role, k))).map(g => (
             <div key={g.group || 'main'} className="navgroup">
               {g.group && <div className="navlabel">{g.group}</div>}
-              {g.items.filter(([k]) => k !== 'acces' || me?.role === 'owner').map(([k, l, ic]) => (
+              {g.items.filter(([k]) => (k !== 'acces' || me?.role === 'owner') && canSee(role, k)).map(([k, l, ic]) => (
                 <a key={k} href={'#' + k} className={page === k ? 'on' : ''}>
                   <Icon name={ic} /><span>{l}</span>{badges[k] ? <i className="badge">{badges[k]}</i> : null}
                 </a>
@@ -143,6 +150,7 @@ function Shell({ session }) {
             <div className="card empty-state"><h2>Ton compte n'a pas encore accès</h2><p>Demande au propriétaire de l'agence d'ajouter <b>{session.user.email}</b> dans « Accès équipe ».</p></div>
           ) : (
             <React.Fragment key={(focus || 'all') + '-' + tick}>
+              {canSee(role, page) && <>
               {page === 'journee' && <Journee {...ctx} />}
               {page === 'dashboard' && <Dashboard {...ctx} />}
               {page === 'taches' && <Taches {...ctx} sub={sub} />}
@@ -169,11 +177,17 @@ function Shell({ session }) {
               {page === 'batches' && <Batches {...ctx} sub={sub} />}
               {page === 'trends' && <TrendFinder {...ctx} sub={sub} />}
               {page === 'agents' && <Agents {...ctx} />}
+              {page === 'stats' && <Stats {...ctx} sub={sub} />}
+              {page === 'fans' && <Fans {...ctx} />}
+
               {page === 'acces' && me?.role === 'owner' && <Acces {...ctx} />}
+              </>}
+              {!canSee(role, page) && <div className="alert info">Ton compte n'a pas accès à cette page. Demande au propriétaire de changer ton rôle.</div>}
             </React.Fragment>
           )}
         </main>
         {allowed && <ChatFab page={page} />}
+        {search && <SearchPalette nav={NAV.flatMap(g => g.items).filter(([k]) => canSee(role, k))} onClose={() => setSearch(false)} />}
       </div>
     </div>
   );

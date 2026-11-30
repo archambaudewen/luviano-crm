@@ -644,3 +644,67 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-height:
 }
 .list li.click { cursor: pointer; border-radius: 8px; }
 .list li.click:hover { background: #1d1620; }
+
+/* ===== Recherche globale ===== */
+.searchbtn { display: flex; align-items: center; gap: 10px; width: calc(100% - 8px); margin: 0 4px 12px; padding: 0 10px; min-height: 38px; border-radius: 12px; border: 1px solid var(--line2); background: var(--panel); color: var(--muted); font: 500 14px Inter; cursor: pointer; }
+.searchbtn span { flex: 1; text-align: left; }
+.searchbtn:hover { border-color: var(--acc2); color: var(--ink); }
+kbd { font: 500 11px Inter; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line2); color: var(--muted); background: #17111a; }
+.palette { position: fixed; top: 12vh; left: 50%; transform: translateX(-50%); width: min(640px, 94vw); background: var(--panel2); border: 1px solid var(--line2); border-radius: 16px; box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; }
+.palin { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.palin input { flex: 1; border: 0; background: none; font-size: 16px; min-height: 36px; padding: 0; }
+.palin input:focus { outline: none; box-shadow: none; }
+.palres { list-style: none; margin: 0; padding: 6px; max-height: 56vh; overflow-y: auto; }
+.palres li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
+.palres li.on { background: var(--acc-soft); }
+.palres li.muted { cursor: default; }
+
+/* ===== Graphiques ===== */
+.chartwrap { display: flex; flex-direction: column; gap: 8px; }
+.chartlegend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--ink); }
+.chartlegend span, .tip span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.chartbox { position: relative; }
+.chart { width: 100%; height: auto; display: block; }
+.chart .grid { stroke: #2a2130; stroke-width: 1; }
+.chart .axis { fill: #8f8398; font: 400 11px Inter, sans-serif; }
+.chart .cross { stroke: #6b5f73; stroke-width: 1; stroke-dasharray: 3 3; }
+.tip { position: absolute; top: 4px; transform: translateX(-50%); pointer-events: none; background: #0f0a11; border: 1px solid var(--line2); border-radius: 10px; padding: 8px 10px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; min-width: 150px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.tip em { font-style: normal; margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
+.barlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.barlist li { display: grid; grid-template-columns: minmax(70px, 1fr) 2fr auto; gap: 10px; align-items: center; font-size: 13px; }
+.bl-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-bar { height: 10px; border-radius: 0 4px 4px 0; background: #241c28; overflow: hidden; }
+.bl-bar i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.bl-v { font-variant-numeric: tabular-nums; text-align: right; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.three > * + * { margin-top: 0; }
+.up { color: #8fe3b9; }
+.down { color: #ff9aab; }
+.table.perf .tr { grid-template-columns: minmax(0, 2fr) repeat(5, minmax(90px, 1fr)); }
+@media (max-width: 900px) { .three { grid-template-columns: 1fr; } }
+
+/* ===== Santé du CRM ===== */
+.hscore { display: flex; align-items: center; gap: 14px; }
+.ring { --p: 0; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; flex: none; background: conic-gradient(var(--acc2) calc(var(--p) * 1%), #2a2130 0); }
+.ring b { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); font-size: 13px; }
+.hlist { list-style: none; margin: 6px 0 0; padding: 0; }
+.hlist li { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-top: 1px solid var(--line); }
+.hlist li .grow { display: flex; flex-direction: column; min-width: 0; }
+.hlist li.ok { opacity: .6; }
+.hic { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--amber-soft); color: #f6cf86; font-weight: 700; font-size: 13px; }
+.hlist li.ok .hic { background: var(--green-soft); color: #8fe3b9; }
+
+/* Coaching */
+.kanban.six { grid-template-columns: repeat(6, minmax(180px, 1fr)); }
+.kmain.static { cursor: default; }
+
+@media (max-width: 820px) {
+  .table.perf .tr, .table.daily .tr { grid-template-columns: 1fr 1fr; }
+  .table.perf .tr.th { display: none; }
+  .table.perf .tr > :first-child { grid-column: 1 / -1; }
+  .table.perf .num { text-align: left; }
+  .kanban.six { grid-template-columns: repeat(6, 220px); }
+}
+
+@media (max-width: 820px) { .table.perf span[data-l]::before { content: attr(data-l) ' : '; color: var(--dim); font-size: 12px; } }

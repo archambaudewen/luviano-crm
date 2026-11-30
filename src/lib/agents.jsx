@@ -8,9 +8,9 @@ export const SECTION_AGENT = {
   creatrices: 'clara', fiches: 'leo', saisie: 'eva', protection: 'sasha',
   contenu: 'maya', customs: 'eva', library: 'maya', daily: 'hugo', batches: 'maya', edit: 'maya', calendrier: 'maya',
   radar: 'iris', trends: 'iris', trafic: 'hugo',
-  recrutement: 'lea', coaching: 'sacha', equipe: 'nora', finance: 'max', admin: 'ines'
+  recrutement: 'lea', fans: 'eva', stats: 'max', agents: 'victor', coaching: 'sacha', equipe: 'nora', finance: 'max', admin: 'ines'
 };
-const ALIAS = { directeur: 'victor', direction: 'victor', trafic: 'hugo', contenu: 'maya', veille: 'iris', prospection: 'lea', recrutement: 'lea', equipe: 'nora', finance: 'max', talent: 'clara', protection: 'sasha', juridique: 'ines', fiscalite: 'adrien' };
+const ALIAS = { directeur: 'victor', direction: 'victor', trafic: 'hugo', contenu: 'maya', veille: 'iris', prospection: 'lea', recrutement: 'lea', fans: 'eva', stats: 'max', agents: 'victor', equipe: 'nora', finance: 'max', talent: 'clara', protection: 'sasha', juridique: 'ines', fiscalite: 'adrien' };
 
 export function agentFor(label, agents) {
   const t = String(label || '').trim(), low = t.toLowerCase(); if (!t) return null;

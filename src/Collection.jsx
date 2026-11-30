@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { sb, rows, fmtMoney, fmtNum, safeUrl } from './lib/sb.js';
 import { Icon, Modal, ModelChips, Pill, Empty, useToast } from './ui.jsx';
+import { downloadCSV } from './lib/chart.jsx';
 
 /*
   Liste générique d'une table : recherche, filtre par créatrice, onglets de statut,
@@ -130,10 +131,11 @@ export default function Collection({ cfg, models, extraActions, onChange, header
         <input className="grow" placeholder="Rechercher…" value={q} onChange={e => setQ(e.target.value)} aria-label="Rechercher" />
         {cfg.sum && <span className="muted">Total : <b>{fmtMoney(total)}</b></span>}
         <span className="muted">{list.length} ligne(s)</span>
+        {list.length > 0 && <button className="btn sm ghost" title="Télécharger cette liste pour Excel ou Google Sheets" onClick={() => downloadCSV(cfg.table, list.map(r => Object.fromEntries(cfg.cols.filter(c => !c.virtual).map(c => [c.l, c.type === 'model' ? models.find(m => m.id === r[c.k])?.stage_name : c.type === 'member' ? team.find(m => m.id === r[c.k])?.display_name : c.type === 'select' ? ((c.opts || []).find(o => o[0] === r[c.k]) || [, r[c.k]])[1] : r[c.k]]))))}><Icon name="download" size={14} />CSV</button>}
       </div>
       {cfg.tabs && <div className="seg wrapseg">{cfg.tabs.map(t => <button key={t[0]} className={tab === t[0] ? 'on' : ''} onClick={() => setTab(t[0])}>{t[1]} <i>{tabCounts[t[0]]}</i></button>)}</div>}
       {hasModel && models.length > 1 && <ModelChips models={models} value={mid} onChange={setMid} />}
-      {err && <div className="alert">{err}</div>}
+      {err && <div className="alert">{/does not exist|schema cache|relation/i.test(err) ? 'Cette section attend une mise à jour de la base de données. Elle s\'active dès qu\'elle est appliquée.' : err}</div>}
       {!data ? <div className="skeleton">Chargement…</div> : list.length ? (
         <div className="table coll-table" style={{ '--cols': shown.map(c => c.w || '1fr').join(' ') + (extraActions ? ' ' + (cfg.actionsW || '230px') : '') }}>
           <div className="tr th">{shown.map(c => <span key={c.k} className={['money', 'num'].includes(c.type) ? 'num' : ''}>{c.l}</span>)}{extraActions && <span />}</div>

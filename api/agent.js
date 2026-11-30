@@ -61,13 +61,14 @@ const DATA = {
   setters: { p: 'coaching_setters?select=name,status,weekly_call_target,calls_manual,sales_manual,daily_dm_target' },
   pages: { p: 'paid_pages?select=model_id,platform,bio,sub_price,promo,welcome_msg,notes', m: true },
   customs: { p: 'custom_orders?select=fan,model_id,description,price,paid,status,deadline&limit=30', m: true },
-  knowledge: { p: 'knowledge?select=category,title,content&limit=80' }
+  knowledge: { p: 'knowledge?select=category,title,content&limit=80' },
+  fans: { p: 'fans?select=model_id,platform,username,display_name,tier,total_spent,last_purchase_at,sub_status,interests,red_flags,next_action,next_action_date&order=total_spent.desc&limit=80', m: true }
 };
 const BY = {
   victor: ['pnl', 'tasks', 'stats'], theo: ['plan', 'tasks'], lea: ['recruits'], maya: ['calendar', 'briefs', 'requests', 'trends'],
   iris: ['trends', 'refreels'], hugo: ['steps', 'links', 'accounts'], nora: ['team', 'shifts'], leo: ['sheets'], max: ['pnl', 'payouts', 'costs'],
   clara: ['talent', 'requests'], sasha: ['leaks', 'watch'], oscar: ['pnl', 'experiments'], ines: ['legal'], adrien: ['tax', 'pnl'],
-  sacha: ['coach_leads', 'setters'], eva: ['pages', 'stats', 'customs']
+  sacha: ['coach_leads', 'setters'], eva: ['pages', 'stats', 'customs', 'fans']
 };
 const LIMITS = {
   ines: ' Tu donnes de l\'information juridique, pas un avis d\'avocat : dis ce qui doit être relu par un avocat.',
@@ -117,7 +118,7 @@ Données actuelles (CRM) : ${data}`;
   // Questions sur les données : l'agent écrit une requête en lecture seule, la base l'exécute avec tes droits, puis il répond
   if (mode === 'data') {
     try {
-      const plan = await claude(MODEL, intro + '\nTu traduis la question d\'Archi en UNE requête SQL PostgreSQL en lecture seule sur le schéma public (tables : models, daily_stats, content_requests, custom_orders, tasks, team_members, shifts, recruits, coaching_leads, platform_accounts, tracking_links, model_payouts, finance_entries, recurring_costs, v_pnl_month, v_model_pnl, talent_events, leaks, ref_reels, ref_accounts, daily_posts, media_items, requetes, agent_log). Uniquement SELECT ou WITH, sans point-virgule. Réponds en JSON {"sql": "..."}.', [{ role: 'user', content: message }], 800);
+      const plan = await claude(MODEL, intro + '\nTu traduis la question d\'Archi en UNE requête SQL PostgreSQL en lecture seule sur le schéma public (tables : models, fans, daily_stats, content_requests, custom_orders, tasks, team_members, shifts, recruits, coaching_leads, platform_accounts, tracking_links, model_payouts, finance_entries, recurring_costs, v_pnl_month, v_model_pnl, talent_events, leaks, ref_reels, ref_accounts, daily_posts, media_items, requetes, agent_log). Uniquement SELECT ou WITH, sans point-virgule. Réponds en JSON {"sql": "..."}.', [{ role: 'user', content: message }], 800);
       const sql = String((plan.json || {}).sql || '').trim();
       if (!sql) throw new Error('requête impossible à écrire');
       const r = await fetch(`${SUPA}/rest/v1/rpc/ai_readonly_query`, { method: 'POST', headers: { apikey: PUB, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ q: sql }) });

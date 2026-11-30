@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { sb, rows, fmtMoney, fmtNum, today, isLate, KIND, safeUrl } from '../lib/sb.js';
 import { Icon, Pill, Empty } from '../ui.jsx';
+import { Health } from '../lib/health.jsx';
 
 export default function Dashboard({ models }) {
   const [d, setD] = useState(null);
@@ -33,8 +34,11 @@ export default function Dashboard({ models }) {
   const max = Math.max(1, ...days.map(x => byDay[x] || 0));
   const name = id => models.find(m => m.id === id)?.stage_name || '—';
 
+  const h = new Date().getHours();
   return (
     <div className="stack">
+      <div className="pagehead"><div><h1>{h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir'} Archi</h1><p className="muted">{new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} · {models.length} créatrice(s) suivie(s)</p></div><a className="btn ghost" href="#stats"><Icon name="trend" />Statistiques détaillées</a></div>
+      <Health models={models} />
       <section className="kpis">
         <div className="kpi hero"><span>Chiffre du mois</span><b>{fmtMoney(gross)}</b><small>{target ? Math.round(gross / target * 100) + ' % de l\'objectif (' + fmtMoney(target) + ')' : 'Pas d\'objectif'}</small>
           <div className="spark" aria-label="Chiffre des 30 derniers jours">{days.map(x => <i key={x} title={x + ' : ' + fmtMoney(byDay[x] || 0)} style={{ height: Math.max(3, (byDay[x] || 0) / max * 100) + '%' }} />)}</div>

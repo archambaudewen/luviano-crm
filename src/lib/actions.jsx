@@ -41,7 +41,11 @@ export const ACTIONS = {
     { id: 'semaine', a: 'maya', l: 'Planifier la semaine de contenu', d: 'Reels et posts jour par jour, dans sa niche.', data: ['calendar', 'trends', 'refreels'], fields: [MODEL], useModel: true, p: (f, m) => `Planifie 7 jours de contenu marketing pour ${m} à partir du ${today()} : pour chaque jour, le Reel (idée, accroche à l'écran, durée, son conseillé), la story et l'heure de publication selon son public. Appuie-toi sur sa niche et les tendances.`, canAdd: true },
     { id: 'reels', a: 'maya', l: '10 idées de Reels', d: 'Dans sa niche, faciles à tourner.', data: ['trends', 'refreels'], fields: [MODEL], useModel: true, p: (f, m) => `Donne 10 idées de Reels pour ${m}, faciles à tourner seule avec un téléphone, chacune avec l'accroche écrite à l'écran, le plan à filmer et la durée.` }
   ],
-  calendrier: 'contenu', batches: 'contenu',
+  calendrier: 'contenu', batches: 'contenu', stats: 'finance',
+  fans: [
+    { id: 'relance', a: 'eva', l: 'Plan de relance des gros acheteurs', d: 'Un message pour chaque fan important qui ne dépense plus.', data: ['fans', 'sheets'], fields: [MODEL], useModel: true, p: (f, m) => `Pour les fans de ${m} classés gros acheteurs, VIP ou à risque, et surtout ceux qui n'ont rien acheté depuis 14 jours : propose pour chacun un message de relance personnalisé (d'après ce qu'il aime), en anglais, dans la façon d'écrire de ${m}, et le contenu ou le prix à proposer. Jamais de promesse de rencontre.` },
+    { id: 'segments', a: 'eva', l: 'Analyse des fans', d: 'Qui rapporte, qui décroche, quoi faire.', data: ['fans'], p: () => 'Analyse les fans suivis : concentration du chiffre (qui pèse le plus), fans qui décrochent, nouveaux à convertir, et les 5 actions de la semaine pour augmenter le chiffre par fan.' }
+  ],
   trends: [{ id: 'tendances', a: 'iris', l: 'Tendances à exploiter', d: 'Les sons et formats à utiliser cette semaine.', data: ['trends', 'refreels'], p: () => 'Dis-moi les 5 tendances à exploiter cette semaine (son, format ou accroche), pour quelle créatrice chacune, et comment la tourner en une phrase. Appuie-toi sur les vidéos qui cartonnent chez les comptes suivis.' }],
   radar: 'trends',
   trafic: [
