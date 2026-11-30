@@ -36,6 +36,19 @@ export default async function handler(req, res) {
   const key = req.headers['x-radar-key'];
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
   const account = body.account;
+  if (key && body.balance) {
+    // Solde Apify : lu ici avec la clé gardée dans la base, jamais envoyée au navigateur
+    try {
+      const anyAcc = await rpc('radar_any_job', { p_key: key });
+      if (!anyAcc?.token) { res.status(200).json({ ok: false }); return; }
+      const r = await fetch('https://api.apify.com/v2/users/me/limits', { headers: { Authorization: `Bearer ${anyAcc.token}` } });
+      const j = await r.json();
+      const used = Number(j?.data?.current?.monthlyUsageUsd ?? 0), max = Number(j?.data?.limits?.maxMonthlyUsageUsd ?? 0);
+      await rpc('radar_set_balance', { p_key: key, p_value: { used, max, left: Math.max(0, max - used) } });
+      res.status(200).json({ ok: true });
+    } catch (e) { res.status(200).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
+    return;
+  }
   if (!key || !account) { res.status(400).json({ error: 'clé ou compte manquant' }); return; }
   let job;
   try { job = await rpc('radar_get_job', { p_key: key, p_account: account }); }
@@ -46,13 +59,27 @@ export default async function handler(req, res) {
   const n = Math.min(50, Math.max(3, Number(job.settings?.per_account || 12)));
   try {
     let items = [];
+    if (body.winners) {
+      // Relecture des anciennes vidéos les plus vues : on suit leur croissance
+      const urls = (job.winners || []).filter(u => /^https:\/\//.test(u)).slice(0, 8);
+      if (!urls.length) { res.status(200).json({ ok: true, saved: 0 }); return; }
+      if (acc.platform === 'tiktok') {
+        const out = await apify('clockworks~tiktok-scraper', job.token, { postURLs: urls, shouldDownloadVideos: false, shouldDownloadCovers: false });
+        items = out.filter(x => x.webVideoUrl).map(x => ({ url: x.webVideoUrl, views: x.playCount ?? null, likes: x.diggCount ?? null, comments: x.commentCount ?? null }));
+      } else {
+        const out = await apify('apify~instagram-scraper', job.token, { directUrls: urls, resultsType: 'posts', resultsLimit: urls.length });
+        items = out.filter(x => x.url || x.shortCode).map(x => ({ url: urls.find(u => x.shortCode && u.includes(x.shortCode)) || x.url, views: x.videoPlayCount ?? x.videoViewCount ?? null, likes: x.likesCount >= 0 ? x.likesCount : null, comments: x.commentsCount ?? null }));
+      }
+      const saved = await rpc('radar_ingest', { p_key: key, p_account: account, p_items: items });
+      res.status(200).json({ ok: true, saved }); return;
+    }
     if (acc.platform === 'tiktok') {
       const out = await apify('clockworks~tiktok-scraper', job.token, { profiles: [acc.handle], resultsPerPage: n, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false });
-      items = out.filter(x => x.webVideoUrl).map(x => ({ url: x.webVideoUrl, caption: x.text || '', posted_at: x.createTimeISO || null, duration: x.videoMeta?.duration ?? null, views: x.playCount ?? null, likes: x.diggCount ?? null, comments: x.commentCount ?? null, cover: x.videoMeta?.coverUrl || x.videoMeta?.originalCoverUrl }));
+      items = out.filter(x => x.webVideoUrl).map(x => ({ url: x.webVideoUrl, caption: x.text || '', posted_at: x.createTimeISO || null, duration: x.videoMeta?.duration ?? null, views: x.playCount ?? null, likes: x.diggCount ?? null, comments: x.commentCount ?? null, original_audio: x.musicMeta ? !!x.musicMeta.musicOriginal : null, cover: x.videoMeta?.coverUrl || x.videoMeta?.originalCoverUrl }));
     } else {
       const out = await apify('apify~instagram-reel-scraper', job.token, { username: [acc.handle], resultsLimit: n });
       if (out[0] && out[0].error) throw new Error(out[0].errorDescription || out[0].error);
-      items = out.filter(x => x.url || x.shortCode).map(x => ({ url: x.url || `https://www.instagram.com/reel/${x.shortCode}/`, caption: x.caption || '', posted_at: x.timestamp || null, duration: x.videoDuration ?? null, views: x.videoPlayCount ?? x.videoViewCount ?? null, likes: x.likesCount >= 0 ? x.likesCount : null, comments: x.commentsCount ?? null, cover: x.displayUrl }));
+      items = out.filter(x => x.url || x.shortCode).map(x => ({ url: x.url || `https://www.instagram.com/reel/${x.shortCode}/`, caption: x.caption || '', posted_at: x.timestamp || null, duration: x.videoDuration ?? null, views: x.videoPlayCount ?? x.videoViewCount ?? null, likes: x.likesCount >= 0 ? x.likesCount : null, comments: x.commentsCount ?? null, original_audio: x.musicInfo ? !!x.musicInfo.uses_original_audio : null, cover: x.displayUrl }));
     }
     for (const it of items) { it.thumb = await thumbData(it.cover); delete it.cover; }
     const saved = await rpc('radar_ingest', { p_key: key, p_account: account, p_items: items });

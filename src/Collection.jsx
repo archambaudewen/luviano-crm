@@ -79,6 +79,7 @@ export default function Collection({ cfg, models, extraActions, onChange, header
   const ctx = { models, team };
   const pk = cfg.pk || 'id';
 
+  const hasModel = cfg.cols.some(c => c.k === 'model_id');
   const load = useCallback(async () => {
     try {
       let qy = sb.from(cfg.table).select(cfg.select || '*');
@@ -89,10 +90,10 @@ export default function Collection({ cfg, models, extraActions, onChange, header
   }, [cfg, pk]);
   useEffect(() => { load(); }, [load, reloadKey]);
 
-  const hasModel = cfg.cols.some(c => c.k === 'model_id');
   const list = useMemo(() => {
     let l = data || [];
     if (mid) l = l.filter(r => r.model_id === mid);
+    else if (hasModel && models.length === 1) l = l.filter(r => !r.model_id || r.model_id === models[0].id);
     if (tab && cfg.tabs) { const t = cfg.tabs.find(x => x[0] === tab); if (t && t[2]) l = l.filter(t[2]); }
     if (filterFn) l = l.filter(filterFn);
     if (q.trim()) { const s = q.toLowerCase(); l = l.filter(r => cfg.cols.some(c => { const v = c.type === 'model' ? models.find(m => m.id === r[c.k])?.stage_name : c.type === 'member' ? team.find(m => m.id === r[c.k])?.display_name : r[c.k]; return v != null && String(Array.isArray(v) ? v.join(' ') : v).toLowerCase().includes(s); })); }
