@@ -62,6 +62,7 @@ function Shell({ session }) {
     } catch (e) { setErr(e.message); }
   }, [session]);
   useEffect(() => { loadBase(); }, [loadBase]);
+  useEffect(() => { sb.rpc('run_automations').then(() => {}, () => {}); }, []);
   useEffect(() => { setOpen(false); }, [page]);
 
   if (me === null && !err && models.length === 0) {
