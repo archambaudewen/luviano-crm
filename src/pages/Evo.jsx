@@ -13,32 +13,32 @@ const KIND_IC = { demande: 'inbox', statut: 'check', requete: 'chat', custom: 'b
 
 export function Live({ models, allModels }) {
   const [feed, setFeed] = useState(null);
+  const [team, setTeam] = useState([]);
+  const [shifts, setShifts] = useState([]);
+  const [posts, setPosts] = useState([]);
+  const [tasks, setTasks] = useState([]);
   const [stats, setStats] = useState(null);
+  const [sel, setSel] = useState(null);
   const [err, setErr] = useState('');
   const t = today();
   const load = useCallback(async () => {
     try {
-      const since = t + 'T00:00:00';
-      const [a, cr, dp, co, rq, tk] = await Promise.all([
-        rows(sb.from('activity').select('*').order('at', { ascending: false }).limit(150)),
-        rows(sb.from('content_requests').select('model_id,status,created_at,updated_at,due_date').gte('updated_at', addDays(t, -1))),
-        rows(sb.from('daily_posts').select('model_id,status').eq('day', t)),
-        rows(sb.from('custom_orders').select('model_id,status,price,delivered_at').neq('status', 'refused')),
-        rows(sb.from('requetes').select('model_id,status').neq('status', 'done')),
-        rows(sb.from('content_requests').select('model_id,status,due_date').in('status', ['todo', 'redo']))
+      const since = new Date(t + 'T00:00:00').toISOString();
+      const [a, tm, sh, dp, tk, co] = await Promise.all([
+        rows(sb.from('activity').select('*').order('at', { ascending: false }).limit(200)),
+        rows(sb.from('team_members').select('id,display_name,role,status').neq('role', 'owner').order('role').order('display_name')),
+        rows(sb.from('shifts').select('*').gte('ends_at', since).order('starts_at')),
+        rows(sb.from('daily_posts').select('*').eq('day', t)),
+        rows(sb.from('tasks').select('id,title,assigned_to,model_id,done_at,status').gte('done_at', since)),
+        rows(sb.from('custom_orders').select('model_id,created_at').gte('created_at', since))
       ]);
       const mine = r => inModels(models, r.model_id);
-      setFeed(a.filter(mine));
+      setFeed(a.filter(mine)); setTeam(tm.filter(x => !['ended', 'inactive', 'left'].includes(x.status))); setShifts(sh); setPosts(dp.filter(mine)); setTasks(tk);
+      const now = Date.now();
       setStats({
-        sent: cr.filter(r => mine(r) && r.created_at >= since).length,
+        shift: new Set(sh.filter(x => new Date(x.starts_at).getTime() <= now && new Date(x.ends_at).getTime() >= now).map(x => x.member_id)).size,
         received: a.filter(r => mine(r) && r.at >= since && /reçu/.test(r.text || '')).length,
-        approved: a.filter(r => mine(r) && r.at >= since && /validé|Vault/.test(r.text || '')).length,
-        posted: dp.filter(r => mine(r) && r.status === 'posted').length,
-        planned: dp.filter(mine).length,
-        customs: co.filter(r => mine(r) && ['to_confirm', 'to_shoot', 'received'].includes(r.status)).length,
-        customsToday: co.filter(r => mine(r) && r.delivered_at && r.delivered_at >= since).reduce((s, r) => s + Number(r.price || 0), 0),
-        requetes: rq.filter(mine).length,
-        late: tk.filter(r => mine(r) && isLate(r)).length
+        customs: co.filter(mine).length
       });
       setErr('');
     } catch (e) { setErr(e.message); }
@@ -51,41 +51,77 @@ export function Live({ models, allModels }) {
     return () => { sb.removeChannel(ch); };
   }, [models]);
 
-  const byModel = useMemo(() => {
-    const out = {};
-    for (const a of feed || []) { if (!a.model_id) continue; (out[a.model_id] ||= []).push(a); }
-    return out;
-  }, [feed]);
+  const since = new Date(t + 'T00:00:00').toISOString();
+  const hm = d => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const actionsOf = node => {
+    if (node.kind === 'model') return (feed || []).filter(a => a.model_id === node.id && a.at >= since).map(a => ({ at: a.at, text: a.text }));
+    const out = [];
+    for (const x of shifts.filter(x => x.member_id === node.id)) out.push({ at: x.starts_at, text: 'Shift ' + hm(x.starts_at) + ' → ' + hm(x.ends_at) + (x.model_id ? ' sur ' + nameOf(allModels, x.model_id) : '') + (x.revenue ? ' · ' + fmtMoney(x.revenue) : '') });
+    for (const p of posts.filter(p => p.status === 'posted' && p.posted_by && p.posted_by.toLowerCase() === node.name.toLowerCase())) out.push({ at: p.created_at, text: 'A posté sur @' + p.account_handle });
+    for (const k of tasks.filter(k => k.assigned_to === node.id)) out.push({ at: k.done_at, text: 'Tâche faite : ' + k.title });
+    return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  };
+  const now = Date.now();
+  const left = team.map(m => ({ kind: 'team', id: m.id, name: m.display_name, role: { va: 'VA', chatter: 'Chatter', manager: 'Manager' }[m.role] || m.role, onShift: shifts.some(x => x.member_id === m.id && new Date(x.starts_at).getTime() <= now && new Date(x.ends_at).getTime() >= now) }));
+  const right = models.map(m => ({ kind: 'model', id: m.id, name: m.stage_name, role: 'Créatrice' }));
+  for (const n of [...left, ...right]) n.count = actionsOf(n).length;
 
   return (
-    <SubPage title="Live" intro="Ce qui se passe dans l'agence, en direct : demandes, contenus reçus, posts, customs, requêtes." actions={<button className="btn ghost" onClick={load}><Icon name="refresh" />Actualiser</button>}>
+    <SubPage title="Live" intro="Toutes les actions de l'agence, en direct, avec l'heure.">
       {err && <div className="alert">{err}</div>}
-      {stats && <div className="kpis auto">
-        <div className="kpi"><span>Demandes envoyées aujourd'hui</span><b>{stats.sent}</b></div>
-        <div className="kpi"><span>Contenus reçus</span><b>{stats.received}</b></div>
-        <div className="kpi"><span>Validés</span><b>{stats.approved}</b></div>
-        <div className="kpi"><span>Posts du jour</span><b>{stats.posted} / {stats.planned}</b></div>
-        <div className="kpi"><span>Customs en cours</span><b>{stats.customs}</b>{stats.customsToday ? <small>{fmtMoney(stats.customsToday)} livrés aujourd'hui</small> : null}</div>
-        <div className="kpi"><span>Requêtes ouvertes</span><b>{stats.requetes}</b></div>
-        <div className={'kpi' + (stats.late ? ' bad' : '')}><span>Demandes en retard</span><b>{stats.late}</b></div>
-      </div>}
-      <div className="two">
-        <section className="card">
-          <div className="cardhead"><h2><span className="livedot" />Fil en direct</h2><span className="muted small">Se met à jour tout seul</span></div>
-          {!feed ? <div className="skeleton">Chargement…</div> : feed.length ? <ul className="feed">{feed.slice(0, 80).map(a => (
-            <li key={a.id}><span className="fic"><Icon name={KIND_IC[a.kind] || 'pulse'} size={16} /></span><span className="ftxt">{a.model_id && <b>{nameOf(allModels, a.model_id)} · </b>}{a.text}</span><small className="muted" title={fmtDT(a.at)}>{ago(a.at)}</small></li>
-          ))}</ul> : <Empty title="Rien pour l'instant">Dès qu'une demande, un fichier, un custom ou une requête bouge, ça s'affiche ici.</Empty>}
-        </section>
-        <section className="card">
-          <div className="cardhead"><h2>Par créatrice</h2></div>
-          <div className="rowsx">{models.map(m => {
-            const l = byModel[m.id] || [];
-            const last = l[0];
-            return <div key={m.id} className="liverow"><span className="mini lg">{m.stage_name[0]}</span><span className="grow"><b>{m.stage_name}</b><small className="muted clip">{last ? last.text + ' · ' + ago(last.at) : 'Aucune activité récente'}</small></span><Pill c={l.filter(a => a.at >= t).length ? 'green' : 'dark'}>{l.filter(a => a.at >= t).length} aujourd'hui</Pill></div>;
-          })}</div>
-        </section>
-      </div>
+      <div className="livechips"><span><span className="livedot" />En direct</span><span><b>{stats?.shift ?? 0}</b> en shift</span><span><b>{stats?.received ?? 0}</b> contenus reçus</span><span><b>{stats?.customs ?? 0}</b> customs demandées</span></div>
+      <section className="card livemap">
+        <LiveGraph left={left} right={right} sel={sel} onSel={setSel} />
+        {sel && (() => { const n = [...left, ...right].find(x => x.id === sel); if (!n) return null; const acts = actionsOf(n); return (
+          <div className="livepanel" role="region" aria-label={'Actions de ' + n.name}>
+            <div className="cardhead"><div><b>{n.name}</b> <small className="muted">{n.role}{n.onShift ? ' · en shift' : ''}</small></div><button className="iconbtn" onClick={() => setSel(null)} aria-label="Fermer"><Icon name="x" /></button></div>
+            {acts.length ? <ul className="feed">{acts.map((a, i) => <li key={i}><small className="muted">{hm(a.at)}</small><span className="ftxt">{a.text}</span></li>)}</ul> : <p className="muted small">Aucune action aujourd'hui.</p>}
+          </div>); })()}
+      </section>
+      <section className="card">
+        <div className="cardhead"><h2>Fil de l'agence</h2><span className="muted small">Se met à jour tout seul</span></div>
+        {!feed ? <div className="skeleton">Chargement…</div> : feed.length ? <ul className="feed">{feed.slice(0, 60).map(a => (
+          <li key={a.id}><span className="fic"><Icon name={KIND_IC[a.kind] || 'pulse'} size={16} /></span><span className="ftxt">{a.model_id && <b>{nameOf(allModels, a.model_id)} · </b>}{a.text}</span><small className="muted" title={fmtDT(a.at)}>{ago(a.at)}</small></li>
+        ))}</ul> : <Empty title="Rien pour l'instant">Dès qu'une demande, un fichier, un custom ou une requête bouge, ça s'affiche ici.</Empty>}
+      </section>
     </SubPage>
+  );
+}
+
+const NODE_COLORS = { VA: '#e7b6f2', Chatter: '#f5b3d4', Manager: '#9fb8ff', Créatrice: ['#67d3f0', '#f5b3d4', '#f3a9c8', '#d9b8f5', '#9ea3ff', '#b6a6ff'] };
+const initials = n => n.split(/[\s&]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+
+function LiveGraph({ left, right, sel, onSel }) {
+  const W = 1000, rows_ = Math.max(left.length, right.length, 4), H = Math.max(420, rows_ * 78 + 60), cx = W / 2, cy = H / 2;
+  const place = (list, x) => list.map((n, i) => ({ ...n, x, y: list.length === 1 ? cy : 50 + i * ((H - 100) / (list.length - 1)) }));
+  const L = place(left, 90), R = place(right, 910);
+  const curve = (n, side) => { const x1 = side === 'L' ? n.x + 205 : n.x - 205, x2 = side === 'L' ? cx - 70 : cx + 70; const mx = (x1 + x2) / 2; return `M${x1},${n.y} C${mx},${n.y} ${mx},${cy} ${x2},${cy}`; };
+  const node = (n, side, i) => {
+    const col = n.kind === 'model' ? NODE_COLORS.Créatrice[i % 6] : (NODE_COLORS[n.role] || '#c9b8d8');
+    const on = sel === n.id, tx = side === 'L' ? n.x + 46 : n.x - 46, anchor = side === 'L' ? 'start' : 'end';
+    return (
+      <g key={n.id} className={'lnode' + (on ? ' on' : '')} role="button" tabIndex={0} aria-label={n.name + ', ' + n.role + ', ' + (n.count ? n.count + ' action(s) aujourd\'hui' : 'aucune action aujourd\'hui')} onClick={() => onSel(on ? null : n.id)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && onSel(on ? null : n.id)}>
+        <title>{n.count ? n.count + ' action(s) aujourd\'hui' : 'Aucune action aujourd\'hui'}</title>
+        <circle cx={n.x} cy={n.y} r="30" fill={col} stroke={on ? '#fff' : 'none'} strokeWidth="3" />
+        {n.onShift && <circle cx={n.x + (side === 'L' ? -22 : 22)} cy={n.y - 22} r="7" fill="#4cc38a" stroke="#120d14" strokeWidth="2" />}
+        <text x={n.x} y={n.y + 6} textAnchor="middle" className="lini">{initials(n.name)}</text>
+        <text x={tx} y={n.y - 3} textAnchor={anchor} className="lname">{n.name.length > 18 ? n.name.slice(0, 17) + '…' : n.name}</text>
+        <text x={tx} y={n.y + 19} textAnchor={anchor} className="lrole">{n.role}{n.count ? ' · ' + n.count + ' aujourd\'hui' : ''}</text>
+      </g>);
+  };
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="lgraph" role="img" aria-label="Carte de l'agence en direct">
+      <defs><radialGradient id="lglow"><stop offset="0%" stopColor="#8b7bff" stopOpacity=".55" /><stop offset="100%" stopColor="#8b7bff" stopOpacity="0" /></radialGradient></defs>
+      {L.map(n => <path key={'l' + n.id} d={curve(n, 'L')} className={'lline' + (n.count || n.onShift ? ' act' : '') + (sel === n.id ? ' on' : '')} />)}
+      {R.map(n => <path key={'r' + n.id} d={curve(n, 'R')} className={'lline' + (n.count ? ' act' : '') + (sel === n.id ? ' on' : '')} />)}
+      <circle cx={cx} cy={cy} r="110" fill="url(#lglow)" />
+      <circle cx={cx} cy={cy} r="68" className="lcenter" />
+      <text x={cx} y={cy - 2} textAnchor="middle" className="lctitle">Agence</text>
+      <text x={cx} y={cy + 22} textAnchor="middle" className="lcsub">en direct</text>
+      {L.map((n, i) => node(n, 'L', i))}
+      {R.map((n, i) => node(n, 'R', i))}
+      {!left.length && <text x="190" y={cy} textAnchor="middle" className="lrole">Ajoute l'équipe dans Équipe</text>}
+    </svg>
   );
 }
 

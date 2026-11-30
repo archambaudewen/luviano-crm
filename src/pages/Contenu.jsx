@@ -473,7 +473,7 @@ function Scripts({ models, reqs, update, say }) {
         const steps = stepsOf(r); const bad = r.parts?.redo || [];
         return (
           <div key={r.id} className="tplrow script">
-            <Icon name="film" /><span className="grow"><b>{r.title}</b><small className="muted"> · {models.find(m => m.id === r.model_id)?.stage_name} · {steps.length ? steps.length + ' vidéo(s)' : 'script libre'}{r.due_date ? ' · ' + dayLabel(r.due_date) : ''}</small>
+            <Icon name="film" /><span className="grow"><b>{r.title}</b><small className="muted">{models.find(m => m.id === r.model_id)?.stage_name} · {steps.length ? steps.length + ' vidéo(s)' : 'script libre'}{r.due_date ? ' · ' + dayLabel(r.due_date) : ''}</small>
               {r.status === 'redo' && r.review_note && <small className="warn">{r.review_note}</small>}</span>
             <span className="acts">
               {r.status === 'to_check' && <><button className="btn sm ok" onClick={() => update(r.id, { status: 'approved', review_note: null, parts: null }, 'Script validé : prêt pour OnlyFans.')}><Icon name="check" />Tout valider</button><button className="btn sm ghost" onClick={() => setRev(r)}><Icon name="redo" />Faire refaire</button></>}

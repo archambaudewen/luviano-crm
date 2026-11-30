@@ -379,7 +379,7 @@ label.inline select, label.inline input:not([type=checkbox]) { width: auto; }
 
 /* ===== Radar / Trend Finder ===== */
 .vbadge.green { background: rgba(76, 195, 138, .95); }
-.vused { position: absolute; top: 8px; right: 8px; padding: 3px 8px; border-radius: 8px; background: rgba(92, 120, 255, .92); color: #fff; font-size: 11px; font-weight: 600; }
+.vused { position: absolute; top: 40px; left: 8px; padding: 3px 8px; border-radius: 8px; background: rgba(92, 120, 255, .92); color: #fff; font-size: 11px; font-weight: 600; }
 .seg.two { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin-top: 6px; }
 .seg.two button { min-height: 32px; }
 .seg button.masse { color: #ff9aab; }
@@ -490,3 +490,24 @@ label.inline select, label.inline input:not([type=checkbox]) { width: auto; }
   .table.daily .tr { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 560px) { .hub { grid-template-columns: 1fr; } }
+
+/* ===== Live : carte ===== */
+.livechips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.livechips > span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 18px; border: 1px solid var(--line2); background: var(--panel); font-size: 13px; }
+.livechips > span:first-child { border: 0; background: none; font-weight: 600; padding-left: 0; }
+.livemap { position: relative; padding: 10px; }
+.lgraph { width: 100%; height: auto; display: block; }
+.lline { fill: none; stroke: #4a3f63; stroke-width: 1.4; }
+.lline.act { stroke: #8b7bff; stroke-width: 2; }
+.lline.on { stroke: #c7bcff; stroke-width: 3; }
+.lcenter { fill: #16101c; stroke: #a99cff; stroke-width: 2.5; }
+.lctitle { fill: #fff; font: 700 22px Inter, sans-serif; }
+.lcsub { fill: #4cc38a; font: 500 15px Inter, sans-serif; }
+.lnode { cursor: pointer; outline: none; }
+.lnode:focus-visible circle:first-of-type { stroke: var(--gold); stroke-width: 3; }
+.lini { fill: #2a1d3a; font: 700 15px Inter, sans-serif; pointer-events: none; }
+.lname { fill: #fff; font: 600 17px Inter, sans-serif; }
+.lname, .lrole { paint-order: stroke; stroke: #17111a; stroke-width: 5px; stroke-linejoin: round; }
+.lrole { fill: #b9adc0; font: 400 13px Inter, sans-serif; }
+.livepanel { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: min(380px, 92%); max-height: 70%; overflow-y: auto; background: var(--panel2); border: 1px solid var(--line2); border-radius: 14px; padding: 12px 14px; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
+.livepanel .feed { max-height: none; }
