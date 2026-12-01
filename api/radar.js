@@ -49,6 +49,30 @@ export default async function handler(req, res) {
     } catch (e) { res.status(200).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
     return;
   }
+  if (key && Array.isArray(body.search)) {
+    // Recherche de comptes Instagram par mot-clé (pour Léa) : renvoie de vrais profils existants avec leurs chiffres
+    const terms = body.search.map(t => String(t).slice(0, 60)).filter(Boolean).slice(0, 5);
+    try {
+      const anyAcc = await rpc('radar_any_job', { p_key: key });
+      if (!anyAcc?.token || !terms.length) { res.status(200).json({ ok: false }); return; }
+      let items = [];
+      for (const term of terms) {
+        const out = await apify('apify~instagram-search-scraper', anyAcc.token, { search: term, searchType: 'user', searchLimit: 30, enhanceUserSearchWithFacebookPage: false });
+        for (const x of out) {
+          if (!x || !x.username || x.error) continue;
+          const posts = (x.latestPosts || []).map(p => p.timestamp).filter(Boolean).sort();
+          items.push({
+            handle: x.username, followers: x.followersCount ?? null, following: x.followsCount ?? null, posts: x.postsCount ?? null,
+            bio: x.biography || '', external_url: x.externalUrl || (x.externalUrls && x.externalUrls[0] && x.externalUrls[0].url) || null,
+            verified: !!x.verified, private: !!x.private, business: !!x.isBusinessAccount, last_post_at: posts.length ? posts[posts.length - 1] : null, term
+          });
+        }
+      }
+      const saved = await rpc('radar_profiles_ingest', { p_key: key, p_items: items, p_asked: [] });
+      res.status(200).json({ ok: true, saved });
+    } catch (e) { res.status(200).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
+    return;
+  }
   if (key && Array.isArray(body.profiles)) {
     // Vérification de profils Instagram pour Léa (recrutement) : abonnés, bio, lien, dernière publication
     const asked = body.profiles.map(h => String(h).toLowerCase().replace(/^@/, '')).filter(h => /^[a-z0-9._]{1,30}$/.test(h)).slice(0, 30);

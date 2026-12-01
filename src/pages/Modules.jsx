@@ -75,7 +75,7 @@ const RECRUITS = {
   defaults: () => ({ stage: 'identified', platform: 'instagram', market: 'US' }),
   tabs: [['todo', 'À contacter', r => r.stage === 'identified'], ['pipe', 'En discussion', r => ['contacted', 'replied', 'call', 'offer'].includes(r.stage)], ['signed', 'Signées', r => r.stage === 'signed'], ['lost', 'Perdues', r => r.stage === 'lost'], ['all', 'Toutes']],
   cols: [
-    { k: 'handle', l: 'Créatrice', list: true, w: '1.6fr', render: r => <span><b>@{r.handle}</b>{r.followers ? <small className="muted"> · {Intl.NumberFormat('fr-FR', { notation: 'compact' }).format(r.followers)} abonnés</small> : null}{r.niche && <small className="clip">{r.niche}</small>}</span> },
+    { k: 'handle', l: 'Créatrice', list: true, w: '1.6fr', render: r => { const h = String(r.instagram || r.handle || '').replace(/^@/, ''); return <span><a className="iglink" href={'https://www.instagram.com/' + encodeURIComponent(h) + '/'} target="_blank" rel="noopener" title="Ouvrir son Instagram" onClick={e => e.stopPropagation()}><b>@{r.handle}</b> <Icon name="external" /></a>{r.followers ? <small className="muted"> · {Intl.NumberFormat('fr-FR', { notation: 'compact' }).format(r.followers)} abonnés</small> : null}{r.niche && <small className="clip">{r.niche}</small>}</span>; } },
     { k: 'platform', l: 'Plateforme' }, { k: 'instagram', l: 'Instagram' },
     { k: 'market', l: 'Marché', type: 'select', opts: [S('US', 'US'), S('FR', 'France'), S('other', 'Autre')], list: true },
     { k: 'stage', l: 'Étape', type: 'select', opts: STAGES, list: true, required: true },
