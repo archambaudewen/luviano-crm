@@ -440,7 +440,7 @@ const EXPE = {
 const KNOW = { table: 'knowledge', select: 'id,category,title,content,model_id,created_at', order: [['created_at', 'desc']], addLabel: 'Nouvelle règle', defaults: () => ({ category: 'rule' }), cols: [{ k: 'title', l: 'Titre', list: true, w: '2fr' }, { k: 'category', l: 'Type', type: 'select', opts: [S('rule', 'Règle'), S('process', 'Processus'), S('decision', 'Décision'), S('lesson', 'Leçon'), S('persona', 'Persona'), S('faq', 'FAQ')], list: true, required: true }, { k: 'model_id', l: 'Créatrice', type: 'model', list: true }, { k: 'created_at', l: 'Le', type: 'datetime', list: true, readonly: true }, { k: 'content', l: 'Contenu', type: 'textarea', rows: 10 }] };
 const SCRIPTS = { table: 'scripts', order: [['model_id', 'asc'], ['category', 'asc']], addLabel: 'Nouveau script', defaults: () => ({ status: 'test', category: 'opener' }), cols: [{ k: 'title', l: 'Script', list: true, w: '1.8fr' }, { k: 'model_id', l: 'Créatrice', type: 'model', list: true }, { k: 'category', l: 'Moment', type: 'select', opts: [S('opener', 'Bienvenue'), S('ppv', 'PPV'), S('relance', 'Relance'), S('reactivation', 'Réactivation'), S('mass', 'Message de masse'), S('objection', 'Objection'), S('other', 'Autre')], list: true, required: true }, { k: 'language', l: 'Langue', list: true }, { k: 'status', l: 'Statut', type: 'select', opts: [S('test', 'Test', 'amber'), S('active', 'Actif', 'green'), S('retired', 'Retiré')], list: true, required: true }, { k: 'conversions', l: 'Ventes', type: 'num', list: true }, { k: 'body', l: 'Message', type: 'textarea' }, { k: 'sends', l: 'Envois', type: 'num' }, { k: 'revenue', l: 'Chiffre', type: 'money' }] };
 export function Admin({ models, sub, allModels }) {
-  const tabs = [['juridique', 'Juridique'], ['fiscal', 'Fiscalité'], ['rapports', 'Rapports'], ['tests', 'Tests'], ['scripts', 'Scripts de chatting'], ['regles', 'Règles et savoir'], ['donnees', 'Toutes les données']]; const t = pick(tabs, sub);
+  const tabs = [['juridique', 'Juridique'], ['fiscal', 'Fiscalité'], ['rapports', 'Rapports'], ['tests', 'Tests'], ['scripts', 'Scripts de chatting'], ['regles', 'Règles et savoir'], ['integrations', 'Intégrations'], ['donnees', 'Toutes les données']]; const t = pick(tabs, sub);
   return <SubPage title="Administratif et savoir" intro="Contrats, échéances fiscales, rapports des agents, tests en cours, scripts de chatting et règles de l'agence." tabs={tabs} value={t} onTab={k => go('admin', k)}>
     {t === 'juridique' && <Collection cfg={LEGAL} models={models} />}
     {t === 'fiscal' && <><div className="alert info">Informations seulement, pas un conseil fiscal : vérifie chaque échéance avec ton comptable.</div><Collection cfg={TAX} models={models} extraActions={(r, patch) => r.status === 'todo' && <button className="btn sm ok" onClick={() => patch(r, { status: 'done', done_at: today() }, 'Fait.')}>Fait</button>} /></>}
@@ -448,8 +448,62 @@ export function Admin({ models, sub, allModels }) {
     {t === 'tests' && <Collection cfg={EXPE} models={models} />}
     {t === 'scripts' && <Collection cfg={SCRIPTS} models={models} />}
     {t === 'regles' && <Collection cfg={KNOW} models={models} />}
+    {t === 'integrations' && <Integrations allModels={allModels || models} />}
     {t === 'donnees' && <Donnees allModels={allModels || models} />}
   </SubPage>;
+}
+
+/* ================= INTÉGRATIONS (Infloww) ================= */
+function Integrations({ allModels }) {
+  const [toast, say] = useToast();
+  const [st, setSt] = useState(null); const [cr, setCr] = useState([]); const [me, setMe] = useState(null);
+  const [k, setK] = useState(''); const [oid, setOid] = useState('');
+  async function load() {
+    const [{ data: s }, { data: c }, { data: u }] = await Promise.all([sb.rpc('infloww_status'), sb.from('infloww_creators').select('*').order('name'), sb.auth.getUser()]);
+    setSt(s || {}); setCr(c || []);
+    const email = u?.user?.email; if (email) { const { data: a } = await sb.from('app_users').select('role').eq('email', email).maybeSingle(); setMe(a); }
+  }
+  useEffect(() => { load(); }, []);
+  async function save(clear) {
+    const { error } = await sb.rpc('infloww_set_creds', { p_key: clear ? '' : k, p_oid: oid });
+    if (error) say('Erreur : ' + error.message); else { setK(''); setOid(''); say(clear ? 'Clé retirée.' : 'Clé Infloww enregistrée. Lance une synchronisation.'); load(); }
+  }
+  async function sync(days) {
+    const { error } = await sb.rpc('infloww_sync', { p_days: days });
+    if (error) say('Erreur : ' + error.message); else { say(days > 30 ? 'Import de l\'historique lancé : compte quelques minutes, puis actualise.' : 'Synchronisation lancée : actualise dans une minute.'); setTimeout(load, 60000); }
+  }
+  async function link(c, model_id) {
+    const { error } = await sb.from('infloww_creators').update({ model_id: model_id || null }).eq('creator_id', c.creator_id);
+    if (error) say('Erreur : ' + error.message); else { say('Association enregistrée. Relance une synchronisation.'); load(); }
+  }
+  const s = st?.state || {};
+  const dt = v => v ? new Date(v).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+  return <div className="stack">
+    <section className="setbox">
+      <h3>Infloww (OnlyFans) {st?.has_key ? <Pill c="green">Connecté</Pill> : <Pill c="red">Pas de clé</Pill>}</h3>
+      <p className="muted small">Lecture seule : le CRM lit les ventes, les nouveaux abonnés et les fans actifs de chaque créatrice OnlyFans, chaque matin à 5 h 35 (heure de Saigon). Rien n'est modifié dans Infloww.</p>
+      {st?.has_key && <p className="small">Dernière synchronisation : <b>{dt(s.last_sync)}</b>{s.last_days != null && <> · {s.last_days} jour(s) enregistrés</>}{s.last_error && <><br /><span className="danger">Erreur : {s.last_error}</span></>}</p>}
+      {st?.has_key && <div className="toolbar"><button className="btn primary" onClick={() => sync(3)}><Icon name="refresh" />Synchroniser maintenant</button><button className="btn" onClick={() => sync(365)}>Importer les 12 derniers mois</button><button className="btn ghost" onClick={load}>Actualiser</button></div>}
+      {me?.role === 'owner' ? <>
+        <div className="form4">
+          <div><label htmlFor="ik">Clé API Infloww</label><input id="ik" type="password" autoComplete="off" value={k} onChange={e => setK(e.target.value)} placeholder={st?.has_key ? 'Une clé est enregistrée : colle-en une nouvelle pour la remplacer' : 'Infloww → Paramètres → API'} /></div>
+          <div><label htmlFor="io">Agency OID</label><input id="io" autoComplete="off" value={oid} onChange={e => setOid(e.target.value)} placeholder="Affiché sur la page des clés API" /></div>
+        </div>
+        <div className="toolbar end">{st?.has_key && <button className="btn ghost danger" onClick={() => save(true)}>Retirer la clé</button>}<button className="btn primary" disabled={!k.trim() || !oid.trim()} onClick={() => save(false)}>Enregistrer</button></div>
+        <p className="muted small">La clé reste dans ta base : la page ne peut plus la relire. Dans Infloww, coche les créatrices auxquelles la clé a accès (les nouvelles ne sont pas ajoutées automatiquement).</p>
+      </> : <p className="muted">Seul le propriétaire peut changer la clé.</p>}
+    </section>
+    {cr.length > 0 && <section className="setbox">
+      <h3>Créatrices trouvées dans Infloww</h3>
+      <p className="muted small">Associe chaque compte Infloww à sa fiche dans le CRM. Sans association, ses chiffres ne sont pas importés.</p>
+      <table className="tbl"><thead><tr><th>Compte Infloww</th><th>Fiche CRM</th><th>Dernière synchro</th></tr></thead><tbody>
+        {cr.map(c => <tr key={c.creator_id}><td data-l="Compte">{c.name || c.user_name}{c.user_name && <span className="muted"> @{c.user_name}</span>}</td>
+          <td data-l="Fiche"><select value={c.model_id || ''} onChange={e => link(c, e.target.value)}><option value="">— Non associée —</option>{allModels.map(m => <option key={m.id} value={m.id}>{m.stage_name}</option>)}</select></td>
+          <td data-l="Synchro">{dt(c.last_sync)}</td></tr>)}
+      </tbody></table>
+    </section>}
+    {toast}
+  </div>;
 }
 
 /* ================= SUIVI DES CRÉATRICES (historique des points) ================= */
