@@ -49,27 +49,46 @@ export default async function handler(req, res) {
     } catch (e) { res.status(200).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
     return;
   }
+  const mapProfile = (x, term) => {
+    const posts = (x.latestPosts || []).map(p => p.timestamp).filter(Boolean).sort();
+    return {
+      handle: x.username, followers: x.followersCount ?? null, following: x.followsCount ?? null, posts: x.postsCount ?? null,
+      bio: x.biography || '', external_url: x.externalUrl || (x.externalUrls && x.externalUrls[0] && x.externalUrls[0].url) || null,
+      verified: !!x.verified, private: !!x.private, business: !!x.isBusinessAccount, last_post_at: posts.length ? posts[posts.length - 1] : null, term: term || null
+    };
+  };
+  if (key && body.eventType && body.resource && body.resource.defaultDatasetId) {
+    // Retour d'Apify quand une recherche Instagram est terminée : on lit les résultats et on les enregistre
+    try {
+      const anyAcc = await rpc('radar_any_job', { p_key: key });
+      const r = await fetch(`https://api.apify.com/v2/datasets/${body.resource.defaultDatasetId}/items?clean=true`, { headers: { Authorization: `Bearer ${anyAcc.token}` } });
+      const out = await r.json();
+      const term = (req.query && req.query.term) || 'recherche';
+      const items = (Array.isArray(out) ? out : []).filter(x => x && x.username && !x.error).map(x => mapProfile(x, term));
+      const saved = await rpc('radar_profiles_ingest', { p_key: key, p_items: items, p_asked: [] });
+      res.status(200).json({ ok: true, saved });
+    } catch (e) { res.status(200).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
+    return;
+  }
   if (key && Array.isArray(body.search)) {
-    // Recherche de comptes Instagram par mot-clé (pour Léa) : renvoie de vrais profils existants avec leurs chiffres
+    // Recherche de comptes Instagram par mot-clé (pour Léa) : lancée chez Apify, qui nous rappelle quand c'est fini
     const terms = body.search.map(t => String(t).slice(0, 60)).filter(Boolean).slice(0, 5);
     try {
       const anyAcc = await rpc('radar_any_job', { p_key: key });
       if (!anyAcc?.token || !terms.length) { res.status(200).json({ ok: false }); return; }
-      let items = [];
+      const base = 'https://' + (req.headers['x-forwarded-host'] || req.headers.host);
+      const runs = [];
       for (const term of terms) {
-        const out = await apify('apify~instagram-search-scraper', anyAcc.token, { search: term, searchType: 'user', searchLimit: 30, enhanceUserSearchWithFacebookPage: false });
-        for (const x of out) {
-          if (!x || !x.username || x.error) continue;
-          const posts = (x.latestPosts || []).map(p => p.timestamp).filter(Boolean).sort();
-          items.push({
-            handle: x.username, followers: x.followersCount ?? null, following: x.followsCount ?? null, posts: x.postsCount ?? null,
-            bio: x.biography || '', external_url: x.externalUrl || (x.externalUrls && x.externalUrls[0] && x.externalUrls[0].url) || null,
-            verified: !!x.verified, private: !!x.private, business: !!x.isBusinessAccount, last_post_at: posts.length ? posts[posts.length - 1] : null, term
-          });
-        }
+        const hook = [{ eventTypes: ['ACTOR.RUN.SUCCEEDED'], requestUrl: `${base}/api/radar?term=${encodeURIComponent(term)}`, headersTemplate: JSON.stringify({ 'x-radar-key': key }) }];
+        const r = await fetch(`https://api.apify.com/v2/acts/apify~instagram-search-scraper/runs?webhooks=${Buffer.from(JSON.stringify(hook)).toString('base64')}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anyAcc.token}` },
+          body: JSON.stringify({ search: term, searchType: 'user', searchLimit: 30 })
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(`Apify ${r.status}: ${JSON.stringify(j).slice(0, 150)}`);
+        runs.push(j.data && j.data.id);
       }
-      const saved = await rpc('radar_profiles_ingest', { p_key: key, p_items: items, p_asked: [] });
-      res.status(200).json({ ok: true, saved });
+      res.status(200).json({ ok: true, started: runs.length });
     } catch (e) { res.status(200).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
     return;
   }
