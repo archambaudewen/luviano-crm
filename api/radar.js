@@ -49,6 +49,26 @@ export default async function handler(req, res) {
     } catch (e) { res.status(200).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
     return;
   }
+  if (key && Array.isArray(body.profiles)) {
+    // Vérification de profils Instagram pour Léa (recrutement) : abonnés, bio, lien, dernière publication
+    const asked = body.profiles.map(h => String(h).toLowerCase().replace(/^@/, '')).filter(h => /^[a-z0-9._]{1,30}$/.test(h)).slice(0, 30);
+    try {
+      const anyAcc = await rpc('radar_any_job', { p_key: key });
+      if (!anyAcc?.token || !asked.length) { res.status(200).json({ ok: false }); return; }
+      const out = await apify('apify~instagram-profile-scraper', anyAcc.token, { usernames: asked });
+      const items = out.filter(x => x && x.username && !x.error).map(x => {
+        const posts = (x.latestPosts || []).map(p => p.timestamp).filter(Boolean).sort();
+        return {
+          handle: x.username, followers: x.followersCount ?? null, following: x.followsCount ?? null, posts: x.postsCount ?? null,
+          bio: x.biography || '', external_url: x.externalUrl || (x.externalUrls && x.externalUrls[0] && x.externalUrls[0].url) || null,
+          verified: !!x.verified, private: !!x.private, business: !!x.isBusinessAccount, last_post_at: posts.length ? posts[posts.length - 1] : null
+        };
+      });
+      const saved = await rpc('radar_profiles_ingest', { p_key: key, p_items: items, p_asked: asked });
+      res.status(200).json({ ok: true, saved });
+    } catch (e) { res.status(200).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
+    return;
+  }
   if (!key || !account) { res.status(400).json({ error: 'clé ou compte manquant' }); return; }
   let job;
   try { job = await rpc('radar_get_job', { p_key: key, p_account: account }); }
