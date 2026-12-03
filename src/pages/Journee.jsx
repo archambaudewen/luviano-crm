@@ -29,7 +29,8 @@ export default function Journee() {
   const [help, setHelp] = useState(null);
   const [pool, setPool] = useState([]);
   const [agency, setAgency] = useState([]);
-  const [ptab, setPtab] = useState('sugg');
+  const [crm, setCrm] = useState([]);
+  const [ptab, setPtab] = useState('all');
   const [quick, setQuick] = useState('');
   const [toast, say] = useToast();
 
@@ -44,9 +45,28 @@ export default function Journee() {
         rows(sb.from('daily_plan').select('*').eq('in_day', false).eq('done', false).gte('day', addDays(today(), -7)).order('day', { ascending: false }).order('priority')),
         rows(sb.from('tasks').select('id,title,description,pole,priority,due_date,status,created_by').in('status', ['todo', 'doing']).order('priority').order('due_date', { nullsFirst: false }))
       ]);
+      // Tout ce qui attend une action dans le CRM
+      const safe = q => q.then(r => r.data || []).catch(() => []);
+      const [cr, rq, cu, rc, ls, ap] = await Promise.all([
+        safe(sb.from('content_requests').select('id,title,status,due_date').in('status', ['to_check', 'received']).limit(50)),
+        safe(sb.from('requetes').select('id,subject,from_name,priority').eq('status', 'open').limit(50)),
+        safe(sb.from('custom_orders').select('id,fan,description,price,deadline,status').in('status', ['to_confirm', 'new', 'accepted', 'in_progress']).limit(50)),
+        safe(sb.from('recruits').select('id', { count: 'exact', head: false }).eq('stage', 'identified').is('removed_at', null)),
+        safe(sb.from('launch_steps').select('id,title,platform,due_date').in('status', ['todo', 'doing']).lte('due_date', today()).limit(50)),
+        safe(sb.from('approvals').select('id,summary,kind').eq('status', 'pending').limit(50))
+      ]);
+      const ci = [];
+      cr.forEach(r => ci.push({ key: 'cr' + r.id, title: 'Vérifier le contenu reçu : ' + r.title, where: 'Contenu', url: '#contenu', priority: 2 }));
+      rq.forEach(r => ci.push({ key: 'rq' + r.id, title: 'Répondre à la requête de ' + (r.from_name || '?') + ' : ' + r.subject, where: 'Requêtes', url: '#requetes', priority: r.priority === 'high' ? 1 : 2 }));
+      cu.forEach(r => ci.push({ key: 'cu' + r.id, title: (r.status === 'to_confirm' ? 'Confirmer' : 'Livrer') + ' la demande custom de ' + (r.fan || 'un fan') + (r.price ? ' (' + r.price + ' $)' : ''), where: 'Customs', url: '#customs', priority: 1 }));
+      if (rc.length) ci.push({ key: 'rc', title: 'Envoyer les DM de recrutement (' + rc.length + ' profil(s) à contacter)', where: 'Recrutement', url: '#recrutement', priority: 1 });
+      ls.forEach(r => ci.push({ key: 'ls' + r.id, title: 'Lancement ' + r.platform + ' en retard : ' + r.title, where: 'Trafic', url: '#trafic', priority: 2 }));
+      ap.forEach(r => ci.push({ key: 'ap' + r.id, title: 'Décider : ' + (r.summary || r.kind), where: 'Validations', url: '#taches/validations', priority: 2 }));
+      setCrm(ci);
       const seen = new Set(); setPool(pl.filter(t => { const k = t.title.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }));
       const inDay = new Set(p.map(t => t.task_id).filter(Boolean)); setAgency(tk.filter(t => !inDay.has(t.id)));
-      setPlan(p); setCheck(c[0] || { day }); setGoal(Number(g[0]?.value) || 15);
+      setPlan(p);
+      const titles = new Set(p.map(t => t.title)); setCrm(x => x.filter(i => !titles.has(i.title))); setCheck(c[0] || { day }); setGoal(Number(g[0]?.value) || 15);
       const by = {}; for (const r of h) { by[r.day] = by[r.day] || { t: 0, d: 0 }; by[r.day].t++; if (r.done) by[r.day].d++; }
       setHist(Array.from({ length: 28 }, (_, i) => { const d = addDays(today(), i - 27); return { day: d, ...(by[d] || { t: 0, d: 0 }) }; }));
     } catch (e) { say('Erreur : ' + e.message); }
@@ -65,6 +85,10 @@ export default function Journee() {
   }
   async function pickTask(t) {
     const { error } = await sb.from('daily_plan').insert({ day, title: t.title, category: 'agence', priority: t.priority === 1 ? 1 : 2, source: 'archi', task_id: t.id, note: t.description || null, sort: 40, in_day: true });
+    if (error) say('Erreur : ' + error.message); else { say('Ajoutée à ta journée.'); load(); }
+  }
+  async function pickCrm(i) {
+    const { error } = await sb.from('daily_plan').insert({ day, title: i.title, category: 'agence', priority: i.priority, source: 'archi', sort: 45, help_url: i.url, help_title: 'Où le faire', help_body: 'Dans le CRM : ' + i.where + '.', in_day: true });
     if (error) say('Erreur : ' + error.message); else { say('Ajoutée à ta journée.'); load(); }
   }
   async function unpick(t) {
@@ -95,18 +119,18 @@ export default function Journee() {
 
   if (!plan) return <div className="skeleton">Chargement de ta journée…</div>;
   const done = plan.filter(t => t.done).length, total = plan.length, mins = plan.filter(t => !t.done).reduce((a, t) => a + (t.est_minutes || 0), 0);
-  const pct = Math.min(100, done / Math.max(goal, 1) * 100);
+  const pct = total ? Math.min(100, done / total * 100) : 0;
   const best = [...hist].sort((a, b) => b.d - a.d)[0];
-  const maxH = Math.max(goal, ...hist.map(h => h.t));
+  const maxH = Math.max(1, ...hist.map(h => h.t));
 
   return (
     <div className="stack">
       <div className="pagehead">
-        <div><h1>{day === today() ? 'Ma journée' : dayLabel(day)}</h1><p className="muted">{done} tâche(s) faite(s) sur {total} · objectif {goal} par jour{mins ? ' · reste environ ' + Math.round(mins / 6) / 10 + ' h' : ''}</p></div>
+        <div><h1>{day === today() ? 'Ma journée' : dayLabel(day)}</h1><p className="muted">{done} tâche(s) faite(s) sur {total}{mins ? ' · reste environ ' + Math.round(mins / 6) / 10 + ' h' : ''}</p></div>
         <div className="toolbar"><button className="btn ghost" onClick={() => setDay(addDays(day, -1))} aria-label="Jour précédent">←</button><input type="date" value={day} onChange={e => e.target.value && setDay(e.target.value)} aria-label="Jour" /><button className="btn ghost" onClick={() => setDay(addDays(day, 1))} aria-label="Jour suivant">→</button>{day !== today() && <button className="btn" onClick={() => setDay(today())}>Aujourd'hui</button>}</div>
       </div>
       <section className="kpis">
-        <div className="kpi hero"><span>Progression du jour</span><b>{done} / {goal}</b><div className="bar big"><i className={pct >= 100 ? 'ok' : pct >= 50 ? 'mid' : 'low'} style={{ width: pct + '%' }} /></div><small>{done >= goal ? 'Objectif atteint, continue.' : 'Encore ' + (goal - done) + ' pour atteindre ton objectif.'}</small></div>
+        <div className="kpi hero"><span>Progression du jour</span><b>{done} / {total}</b><div className="bar big"><i className={pct >= 100 ? 'ok' : pct >= 50 ? 'mid' : 'low'} style={{ width: pct + '%' }} /></div><small>{!total ? 'Choisis tes tâches ci-dessous.' : done >= total ? 'Journée terminée, bravo.' : 'Encore ' + (total - done) + ' tâche(s) à faire.'}</small></div>
         <div className="kpi"><span>Zéro scroll</span><b>{check?.scroll_slips == null ? '—' : check.scroll_slips === 0 ? 'Oui' : check.scroll_slips + ' écart(s)'}</b><div className="toolbar"><button className="btn sm" onClick={() => saveCheck({ scroll_slips: 0 })}>Zéro</button><button className="btn sm ghost" onClick={() => saveCheck({ scroll_slips: (check?.scroll_slips || 0) + 1 })}>+1 écart</button></div></div>
         <div className="kpi"><span>Blocs de concentration</span><b>{check?.focus_blocks || 0}</b><div className="toolbar"><button className="btn sm" onClick={() => saveCheck({ focus_blocks: (check?.focus_blocks || 0) + 1 })}>+1 bloc</button></div></div>
         <div className="kpi"><span>Meilleur jour (28 j)</span><b>{best?.d || 0}</b><small>{best?.d ? dayLabel(best.day) : '—'}</small></div>
@@ -132,23 +156,28 @@ export default function Journee() {
           <button className="btn" disabled={!quick.trim()} onClick={() => quickAdd(false)}>Dans la liste</button>
         </div>
         <div className="tabs sm">
-          <button className={ptab === 'sugg' ? 'on' : ''} onClick={() => setPtab('sugg')}>Suggestions ({pool.length})</button>
-          <button className={ptab === 'agence' ? 'on' : ''} onClick={() => setPtab('agence')}>Tâches de l'agence ({agency.length})</button>
+          {[['all', 'Tout', pool.length + agency.length + crm.length], ['crm', 'CRM', crm.length], ['agence', "Tâches de l'agence", agency.length], ['sugg', 'Suggestions des agents', pool.length]].map(([k, l, n]) => <button key={k} className={ptab === k ? 'on' : ''} onClick={() => setPtab(k)}>{l} ({n})</button>)}
         </div>
-        {ptab === 'sugg' && (pool.length ? <ul className="pool-list">{pool.map(t => (
-          <li key={t.id}>
+        {(() => {
+          const items = [];
+          if (ptab === 'all' || ptab === 'crm') crm.forEach(i => items.push(<li key={i.key}>
+            <div className="ptitle"><b>{i.title}</b><span className="pmeta">{i.priority === 1 && <Pill c="red">Priorité</Pill>}<Pill c="blue">{i.where}</Pill><a className="muted small" href={i.url}>Ouvrir</a></span></div>
+            <button className="btn sm primary" onClick={() => pickCrm(i)}><Icon name="plus" />Ma journée</button>
+          </li>));
+          if (ptab === 'all' || ptab === 'agence') agency.forEach(t => items.push(<li key={'t' + t.id}>
+            <div className="ptitle"><b>{t.title}</b><span className="pmeta">{t.priority === 1 && <Pill c="red">Priorité</Pill>}<Pill c="gray">{t.pole || 'Agence'}</Pill>{t.due_date && <small className="muted">échéance : {dayLabel(t.due_date).toLowerCase()}</small>}</span></div>
+            <button className="btn sm primary" onClick={() => pickTask(t)}><Icon name="plus" />Ma journée</button>
+          </li>));
+          if (ptab === 'all' || ptab === 'sugg') pool.forEach(t => items.push(<li key={'p' + t.id}>
             <button className="ptitle" onClick={() => setHelp({ ...t, _pool: true })}>
               <b>{t.title}</b>
               <span className="pmeta">{t.priority === 1 && <Pill c="red">Priorité</Pill>}<Pill c={(CAT[t.category] || CAT.agence)[1]}>{(CAT[t.category] || CAT.agence)[0]}</Pill>{t.est_minutes ? <small className="muted">{t.est_minutes} min</small> : null}<small className="muted">par {SRC[t.source] || t.source}</small>{(t.help_body || t.note) && <small className="muted">· En savoir plus</small>}</span>
             </button>
             <button className="btn sm primary" onClick={() => pick(t)}><Icon name="plus" />Ma journée</button>
             <button className="btn sm ghost" onClick={() => dismiss(t)} aria-label="Écarter" title="Écarter"><Icon name="x" /></button>
-          </li>))}</ul> : <Empty title="Aucune suggestion">Les agents et toi ajoutez ici des tâches à faire un jour ou l'autre.</Empty>)}
-        {ptab === 'agence' && (agency.length ? <ul className="pool-list">{agency.map(t => (
-          <li key={t.id}>
-            <div className="ptitle"><b>{t.title}</b><span className="pmeta">{t.priority === 1 && <Pill c="red">Priorité</Pill>}{t.pole && <Pill c="gray">{t.pole}</Pill>}{t.due_date && <small className="muted">pour le {dayLabel(t.due_date).toLowerCase()}</small>}</span></div>
-            <button className="btn sm primary" onClick={() => pickTask(t)}><Icon name="plus" />Ma journée</button>
-          </li>))}</ul> : <Empty title="Aucune tâche ouverte" />)}
+          </li>));
+          return items.length ? <ul className="pool-list">{items}</ul> : <Empty title="Rien à faire ici">Tout est à jour.</Empty>;
+        })()}
       </section>
 
       <div className="two">
@@ -157,8 +186,8 @@ export default function Journee() {
           <label htmlFor="cken">Énergie (1 à 5)</label><input id="cken" type="range" min="1" max="5" value={check?.energy || 3} onChange={e => saveCheck({ energy: +e.target.value })} />
         </section>
         <section className="card"><div className="cardhead"><h2>4 dernières semaines</h2></div>
-          <div className="histo">{hist.map(h => <div key={h.day} title={dayLabel(h.day) + ' : ' + h.d + '/' + h.t}><i style={{ height: (h.t / maxH * 100) + '%' }} className="tot" /><i style={{ height: (h.d / maxH * 100) + '%' }} className={'dn' + (h.d >= goal ? ' ok' : '')} /></div>)}<span className="goalline" style={{ bottom: (goal / maxH * 100) + '%' }} /></div>
-          <p className="muted small">Barre pleine : tâches faites. Ligne : ton objectif de {goal} par jour.</p>
+          <div className="histo">{hist.map(h => <div key={h.day} title={dayLabel(h.day) + ' : ' + h.d + '/' + h.t}><i style={{ height: (h.t / maxH * 100) + '%' }} className="tot" /><i style={{ height: (h.d / maxH * 100) + '%' }} className={'dn' + (h.t && h.d >= h.t ? ' ok' : '')} /></div>)}</div>
+          <p className="muted small">Barre claire : tâches de la journée. Barre pleine : tâches faites.</p>
         </section>
       </div>
 

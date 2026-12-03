@@ -40,7 +40,7 @@ const APPROVALS = {
 export function Taches({ models, sub }) {
   const tabs = [['taches', 'Tâches'], ['validations', 'Validations']]; const t = pick(tabs, sub);
   return <SubPage title="Tâches et validations" intro="Les tâches de l'agence par pôle, et ce que les agents te demandent de valider." tabs={tabs} value={t} onTab={k => go('taches', k)}>
-    {t === 'taches' ? <Collection cfg={TASKS} models={models} extraActions={(r, patch) => ['todo', 'doing'].includes(r.status) && <button className="btn sm ok" onClick={() => patch(r, { status: 'done', done_at: new Date().toISOString() }, 'Tâche faite.')}><Icon name="check" />Fait</button>} />
+    {t === 'taches' ? <Collection cfg={TASKS} models={models} extraActions={(r, patch, say) => ['todo', 'doing'].includes(r.status) && <><button className="btn sm primary" onClick={async () => { const { error } = await sb.from('daily_plan').insert({ day: today(), title: r.title, category: 'agence', priority: r.priority === 1 ? 1 : 2, source: 'archi', task_id: r.id, note: r.description || null, sort: 40, in_day: true }); say(error ? 'Erreur : ' + error.message : 'Ajoutée à ta journée.'); }}><Icon name="plus" />Ma journée</button><button className="btn sm ok" onClick={() => patch(r, { status: 'done', done_at: new Date().toISOString() }, 'Tâche faite.')}><Icon name="check" />Fait</button></>} />
       : <Collection cfg={APPROVALS} models={models} extraActions={(r, patch) => r.status === 'pending' && <><button className="btn sm ok" onClick={() => patch(r, { status: 'approved', decided_at: new Date().toISOString() }, 'Accepté.')}>Accepter</button><button className="btn sm ghost" onClick={() => patch(r, { status: 'rejected', decided_at: new Date().toISOString() }, 'Refusé.')}>Refuser</button></>} />}
   </SubPage>;
 }
