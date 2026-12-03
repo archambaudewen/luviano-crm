@@ -15,7 +15,7 @@ const PLAN_COLS = [
   { k: 'note', l: 'Note', type: 'textarea', rows: 2 }
 ];
 
-const SRC = { lea: 'Léa', eva: 'Eva', theo: 'Théo', max: 'Max', sasha: 'Sasha', jarvis: 'Jarvis', archi: 'toi' };
+const SRC = { lea: 'Léa', eva: 'Eva', theo: 'Théo', max: 'Max', sasha: 'Sasha', jarvis: 'Jarvis', archi: 'toi', report: 'reportée', routine: 'routine' };
 const CAT = { agence: ['Agence', 'blue'], marketing: ['Marketing', 'gold'], coaching: ['Coaching', 'green'], admin: ['Admin', 'dark'], perso: ['Perso', 'gray'] };
 
 export default function Journee() {
