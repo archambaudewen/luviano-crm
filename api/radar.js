@@ -107,8 +107,20 @@ export default async function handler(req, res) {
           verified: !!x.verified, private: !!x.private, business: !!x.isBusinessAccount, last_post_at: posts.length ? posts[posts.length - 1] : null
         };
       });
-      const saved = await rpc('radar_profiles_ingest', { p_key: key, p_items: items, p_asked: asked });
-      res.status(200).json({ ok: true, saved });
+      // Profils « similaires » proposés par Instagram : de nouvelles candidates pour Léa, à vérifier ensuite
+      const known = new Set(items.map(i => i.handle.toLowerCase()));
+      const related = [];
+      for (const x of out) {
+        if (!x || !x.username || x.error) continue;
+        for (const r of (x.relatedProfiles || [])) {
+          const h = String(r.username || '').toLowerCase();
+          if (!h || known.has(h) || r.is_verified) continue;
+          known.add(h);
+          related.push({ handle: h, private: !!r.is_private, verified: false, term: 'related:' + x.username.toLowerCase() });
+        }
+      }
+      const saved = await rpc('radar_profiles_ingest', { p_key: key, p_items: items.concat(related), p_asked: asked });
+      res.status(200).json({ ok: true, saved, related: related.length });
     } catch (e) { res.status(200).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
     return;
   }
